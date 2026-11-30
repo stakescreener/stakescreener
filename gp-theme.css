@@ -448,3 +448,16 @@ html,body{background:var(--gp-bg)}
 .gpv-k.gpl-slabo .gpv-k-sub{color:#ff8fa3}
 @media (max-width:600px){#gpl-sec{padding:0 12px 12px}}
 @media (max-width:600px){.gpl-sys{grid-template-columns:1fr 1fr}}
+/* ---------- Share card (gp-share.js, 30 Nov 2026) ---------- */
+.gps-ozadje{font-family:Raleway,Inter,system-ui,sans-serif;color:#f2f0fa;position:fixed;inset:0;z-index:9999;background:rgba(4,3,10,.82);display:flex;align-items:center;justify-content:center;padding:20px}
+.gps-ozadje[hidden]{display:none}
+.gps-box{width:min(960px,100%);max-height:100%;overflow:auto;background:#110e22;border:1px solid #2a2350;border-radius:20px;padding:18px 20px}
+.gps-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.gps-ti{font-weight:800;font-size:18px;margin-right:auto}
+.gps-chs{display:inline-flex;gap:6px}
+.gps-ch.on{background:#2a2350;border-color:#6d3ff0}
+.gps-cv{width:100%;height:auto;aspect-ratio:1200/675;display:block;border-radius:14px;background:#0b0918}
+.gps-stat{font-size:13px;color:#9a94b8;margin:10px 2px;min-height:18px}
+.gps-act{display:flex;gap:8px;flex-wrap:wrap}
+.gps-p{background:#5b2bd6;border-color:#5b2bd6}
+.gps-note{font-size:12px;color:#6f6990;margin-top:10px}

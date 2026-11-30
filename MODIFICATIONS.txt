@@ -170,5 +170,9 @@ Change log of the additions
             queue), Stability Pool deposits and LOAN staking per wallet, plus a system
             overview. Read from the contracts; collateral ratio verified 91/91 and TCR
             against VaultManager. Not added to the total.
+2026-11-30  Share card: a "Share card" button in the WALLETS header draws a picture of
+            the HEX stakes in the wallet list (value today in HEX, yield, stakes, days,
+            next end, longest) in the browser - no addresses, no dollar values, nothing
+            uploaded. Download PNG, copy or share.
 
 Contact: info@stakescreener.com
