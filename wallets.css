@@ -265,3 +265,9 @@
 .net-val.utrip{animation:netUtrip .7s ease-out}
 @media (prefers-reduced-motion:reduce){ .net-val.utrip{animation:none} }
 @media (max-width:700px){ .net-trak{grid-template-columns:1fr} .net-val{font-size:20px} }
+/* small charts in the network cards (wallets.js spark): right half, card keeps its size */
+.net-card.ima-spark{position:relative}
+.net-spark{position:absolute;right:16px;top:30px;bottom:14px;width:42%;max-width:300px;pointer-events:none}
+.net-spark canvas{display:block;width:100%;height:calc(100% - 13px)}
+.net-spark-lbl{font-family:var(--wb-sans);font-size:9px;color:rgba(238,240,248,.3);text-align:right;margin-top:2px}
+@media (max-width:700px){ .net-spark{position:static;width:auto;max-width:none;height:64px;margin-top:10px} }

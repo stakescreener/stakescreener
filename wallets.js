@@ -366,6 +366,10 @@
   var PROMET_VSAKIH = 30;    // volume only every 30th tick (~5 min) - see below
   var TVL_VSAKIH = 180;      // TVL only every 180th tick (~30 min): DefiLlama publishes one value per day
   var URL_TVL = 'https://api.llama.fi/v2/historicalChainTvl/PulseChain';
+  // Daily DEX volume on PulseChain (DefiLlama), only for the small chart in the volume card.
+  // The big number stays our own rolling 24h figure (PulseX subgraph + DexScreener).
+  var URL_DEX_VOL = 'https://api.llama.fi/overview/dexs/PulseChain?excludeTotalDataChartBreakdown=true';
+  var SPARK_DNI = 90;        // volume and TVL charts: last 90 days
 
   function rpcKlic(url, metoda) {
     return timeoutFetch(url, {
@@ -648,12 +652,119 @@
         c.vir.textContent = 'DefiLlama · daily, ' + new Date(zadnji.date * 1000)
           .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' UTC';
         c.c.classList.remove('prazna', 'zastarelo');
+        spark(c, p.slice(-SPARK_DNI).map(function (x) { return x.tvl; }), SPARK_DNI + 'D daily, log', true);
       })
       .catch(function (e) {
         if (t) clearTimeout(t);
         c.c.classList.add('zastarelo');
         c.vir.textContent = 'DefiLlama unreachable right now';
       });
+  }
+
+  /* ---- small charts in the network cards (10 Dec 2026) ---------------------------
+     A plain canvas line, no library: the card keeps its size (the chart sits on the
+     right half; on narrow screens it goes below the text). Values are kept on the
+     card object so the chart can be redrawn when the window is resized. */
+  // log = draw on a logarithmic scale (volume, TVL): one spike day would otherwise flatten the rest.
+  function spark(kart, vrednosti, oznaka, log) {
+    if (!kart || !vrednosti || vrednosti.length < 2) return;
+    if (log) {
+      vrednosti = vrednosti.filter(function (x) { return x > 0; }).map(Math.log);
+      if (vrednosti.length < 2) return;
+    }
+    if (!kart.spark) {
+      var ovoj = el('div', 'net-spark');
+      var cv = document.createElement('canvas');
+      ovoj.appendChild(cv);
+      ovoj.appendChild(el('div', 'net-spark-lbl', ''));
+      kart.c.appendChild(ovoj);
+      kart.c.classList.add('ima-spark');
+      kart.spark = { ovoj: ovoj, cv: cv, lbl: ovoj.lastChild, v: null };
+    }
+    kart.spark.v = vrednosti;
+    kart.spark.lbl.textContent = oznaka;
+    narisiSpark(kart.spark);
+  }
+
+  function narisiSpark(sp) {
+    var cv = sp.cv, v = sp.v;
+    var w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h || !v) return;
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    var min = Math.min.apply(null, v), max = Math.max.apply(null, v);
+    if (max === min) { max += 1; min -= 1; }
+    var pad = 3;
+    function x(i) { return pad + i * (w - 2 * pad) / (v.length - 1); }
+    function y(val) { return pad + (h - 2 * pad) * (1 - (val - min) / (max - min)); }
+    g.beginPath();
+    for (var i = 0; i < v.length; i++) { if (i) g.lineTo(x(i), y(v[i])); else g.moveTo(x(i), y(v[i])); }
+    var crta = g.createLinearGradient(0, 0, w, 0);
+    crta.addColorStop(0, '#4f86ff'); crta.addColorStop(0.6, '#8b3cf6'); crta.addColorStop(1, '#d946ef');
+    g.strokeStyle = crta; g.lineWidth = 1.5; g.lineJoin = 'round'; g.stroke();
+    g.lineTo(x(v.length - 1), h); g.lineTo(x(0), h); g.closePath();
+    var pol = g.createLinearGradient(0, 0, 0, h);
+    pol.addColorStop(0, 'rgba(139,60,246,0.22)'); pol.addColorStop(1, 'rgba(139,60,246,0)');
+    g.fillStyle = pol; g.fill();
+    g.beginPath(); g.arc(x(v.length - 1), y(v[v.length - 1]), 2.2, 0, Math.PI * 2);
+    g.fillStyle = '#d946ef'; g.fill();
+  }
+
+  var sparkResize = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(sparkResize);
+    sparkResize = setTimeout(function () {
+      if (!netUI) return;
+      ['promet', 'gas', 'tvl'].forEach(function (k) { if (netUI[k] && netUI[k].spark) narisiSpark(netUI[k].spark); });
+    }, 150);
+  });
+
+  // Keep at most n points (every k-th), always including the last one.
+  function redci(arr, n) {
+    if (arr.length <= n) return arr;
+    var k = arr.length / n, out = [];
+    for (var i = 0; i < n - 1; i++) out.push(arr[Math.floor(i * k)]);
+    out.push(arr[arr.length - 1]);
+    return out;
+  }
+
+  // Volume chart: daily DEX volume from DefiLlama, last SPARK_DNI days.
+  function osveziPrometGraf() {
+    if (!netUI || !netUI.promet) return Promise.resolve();
+    return timeoutFetch(URL_DEX_VOL, {}, 15000)
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        var c = (j && Array.isArray(j.totalDataChart)) ? j.totalDataChart : [];
+        var v = c.filter(function (p) { return Array.isArray(p) && isFinite(p[1]); })
+                 .slice(-SPARK_DNI).map(function (p) { return Number(p[1]); });
+        spark(netUI.promet, v, SPARK_DNI + 'D daily, log · DefiLlama', true);
+      })
+      .catch(function () {});
+  }
+
+  // Gas chart: base fee of the last 1024 blocks (about 3 hours) via eth_feeHistory.
+  // First RPC that answers wins; this only draws a line, the number above still uses the lower of two RPCs.
+  function osveziGasGraf() {
+    if (!netUI || !netUI.gas) return Promise.resolve();
+    return GAS_RPC.reduce(function (p, u) {
+      return p.then(function (r) {
+        if (r) return r;
+        return timeoutFetch(u, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_feeHistory', params: ['0x400', 'latest', []] })
+        }, 10000)
+          .then(function (x) { return x.ok ? x.json() : null; })
+          .then(function (j) { return j && j.result && Array.isArray(j.result.baseFeePerGas) ? j.result.baseFeePerGas : null; })
+          .catch(function () { return null; });
+      });
+    }, Promise.resolve(null)).then(function (b) {
+      if (!b || b.length < 2) return;
+      var v = b.map(function (h) { return Number(BigInt(h)) / 1e9; });
+      spark(netUI.gas, redci(v, 160), '~3h base fee');
+    }).catch(function () {});
   }
 
   function ustaviOmrezje() {
@@ -669,8 +780,8 @@
     netTimer = setInterval(function () {
       netTick++;
       osveziGasBlok();
-      if (netTick % PROMET_VSAKIH === 0) osveziPromet();
-      if (netTick % TVL_VSAKIH === 0) osveziTvl();
+      if (netTick % PROMET_VSAKIH === 0) { osveziPromet(); osveziGasGraf(); }
+      if (netTick % TVL_VSAKIH === 0) { osveziTvl(); osveziPrometGraf(); }
     }, UTRIP_MS);
   }
 
@@ -680,6 +791,8 @@
     osveziGasBlok();
     osveziPromet();
     osveziTvl();
+    osveziPrometGraf();
+    osveziGasGraf();
     zazeniOmrezje();
     if (!netVidnostVezana) {
       netVidnostVezana = true;

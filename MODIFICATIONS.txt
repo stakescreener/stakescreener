@@ -178,5 +178,8 @@ Change log of the additions
             shows the total value locked on PulseChain from DefiLlama (daily value,
             change over 1 day, 7 days, 30 days and 1 year) instead of the block
             number. CSP connect-src + https://api.llama.fi.
+2026-12-10  Small charts in the three network cards: daily DEX volume (last 90 days,
+            DefiLlama), base fee of the last 1024 blocks (about 3 hours, eth_feeHistory)
+            and TVL (last 90 days). Volume and TVL on a log scale. Cards keep their size.
 
 Contact: info@stakescreener.com
