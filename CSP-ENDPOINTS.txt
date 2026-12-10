@@ -40,6 +40,7 @@ https://graph.pulsechain.com
 https://api.coingecko.com
 https://api.dexscreener.com
 https://api.coinpaprika.com
+https://api.llama.fi                  PulseChain TVL, DefiLlama (wallets.js)
 
 Verify this site:
 https://raw.githubusercontent.com     SHA-256 fingerprints (stakescreener/stakescreener)

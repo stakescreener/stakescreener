@@ -174,5 +174,9 @@ Change log of the additions
             the HEX stakes in the wallet list (value today in HEX, yield, stakes, days,
             next end, longest) in the browser - no addresses, no dollar values, nothing
             uploaded. Download PNG, copy or share.
+2026-12-10  PulseChain TVL: the third network card (next to 24h volume and gas) now
+            shows the total value locked on PulseChain from DefiLlama (daily value,
+            change over 1 day, 7 days, 30 days and 1 year) instead of the block
+            number. CSP connect-src + https://api.llama.fi.
 
 Contact: info@stakescreener.com

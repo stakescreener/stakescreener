@@ -364,6 +364,8 @@
   var GAS_MENJAVA = 150000;
   var UTRIP_MS = 10000;      // how often gas and block are refreshed
   var PROMET_VSAKIH = 30;    // volume only every 30th tick (~5 min) - see below
+  var TVL_VSAKIH = 180;      // TVL only every 180th tick (~30 min): DefiLlama publishes one value per day
+  var URL_TVL = 'https://api.llama.fi/v2/historicalChainTvl/PulseChain';
 
   function rpcKlic(url, metoda) {
     return timeoutFetch(url, {
@@ -527,20 +529,21 @@
     netUI = {
       promet: netKartica(box, 'PULSECHAIN 24H VOLUME'),
       gas: netKartica(box, 'PULSECHAIN GAS'),
-      blok: netKartica(box, 'PULSECHAIN BLOCK')
+      // 10 Dec 2026: the third card shows PulseChain TVL (DefiLlama) instead of the block number.
+      tvl: netKartica(box, 'PULSECHAIN TVL')
     };
     netUI.promet.c.classList.add('prazna');
     netUI.gas.c.classList.add('prazna');
-    netUI.blok.c.classList.add('prazna');
+    netUI.tvl.c.classList.add('prazna');
     netUI.gas.vir.textContent = 'reading…';
-    netUI.blok.s1.textContent = 'chain ID 369';
+    netUI.tvl.vir.textContent = 'reading…';
     return netUI;
   }
 
   function osveziGasBlok() {
     if (!netUI) return Promise.resolve();
     return gasInBlok().then(function (d) {
-      var g = netUI.gas, b = netUI.blok;
+      var g = netUI.gas, b = netUI.blok;   // no block card since 10 Dec 2026 (b is undefined)
       if (d.gas) {
         var gwei = Number(d.gas) / 1e9;
         nastavi(g.v, Math.round(gwei).toLocaleString('en-US') + ' Gwei');
@@ -565,6 +568,7 @@
         g.c.classList.add('zastarelo');
         g.vir.textContent = zastarelaOpomba('no RPC answered');
       }
+      if (!b) return;
       if (d.blok != null) {
         nastavi(b.v, Number(d.blok).toLocaleString('en-US'));
         b.vir.textContent = 'from chain · live';
@@ -604,6 +608,54 @@
     }).catch(function () {});
   }
 
+  /* PulseChain TVL from DefiLlama (public API, no key): daily total value locked of all
+     protocols on PulseChain. Changes are computed by date (value N days before the
+     last point), not by array index. On failure the last value stays and the card dims. */
+  function tvlSprememba(p, dni) {
+    var zadnji = p[p.length - 1];
+    var cilj = zadnji.date - dni * 86400;
+    for (var i = p.length - 1; i >= 0; i--) {
+      if (p[i].date <= cilj) return p[i].tvl > 0 ? (zadnji.tvl / p[i].tvl - 1) * 100 : NaN;
+    }
+    return NaN;
+  }
+
+  function fmtPct(x) {
+    return isFinite(x) ? (x >= 0 ? '+' : '') + x.toFixed(1) + '%' : '—';
+  }
+
+  function osveziTvl() {
+    if (!netUI || !netUI.tvl) return Promise.resolve();
+    var c = netUI.tvl;
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var t = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+    return fetch(URL_TVL, ctl ? { signal: ctl.signal } : {})
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (arr) {
+        if (t) clearTimeout(t);
+        var p = (Array.isArray(arr) ? arr : []).filter(function (x) {
+          return x && isFinite(x.date) && isFinite(x.tvl) && x.tvl > 0;
+        }).sort(function (a, b) { return a.date - b.date; });
+        if (!p.length) throw new Error('empty');
+        var zadnji = p[p.length - 1];
+        var d1 = tvlSprememba(p, 1);
+        nastavi(c.v, fmtVelika(zadnji.tvl));
+        c.s1.textContent = fmtPct(d1) + ' · 1D';
+        c.s1.className = 'net-spr' + (isFinite(d1) ? (d1 >= 0 ? ' gor' : ' dol') : '');
+        c.s2.textContent = '7D ' + fmtPct(tvlSprememba(p, 7)) +
+                           '  ·  30D ' + fmtPct(tvlSprememba(p, 30)) +
+                           '  ·  1Y ' + fmtPct(tvlSprememba(p, 365));
+        c.vir.textContent = 'DefiLlama · daily, ' + new Date(zadnji.date * 1000)
+          .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' UTC';
+        c.c.classList.remove('prazna', 'zastarelo');
+      })
+      .catch(function (e) {
+        if (t) clearTimeout(t);
+        c.c.classList.add('zastarelo');
+        c.vir.textContent = 'DefiLlama unreachable right now';
+      });
+  }
+
   function ustaviOmrezje() {
     if (netTimer) { clearInterval(netTimer); netTimer = null; }
   }
@@ -618,6 +670,7 @@
       netTick++;
       osveziGasBlok();
       if (netTick % PROMET_VSAKIH === 0) osveziPromet();
+      if (netTick % TVL_VSAKIH === 0) osveziTvl();
     }, UTRIP_MS);
   }
 
@@ -626,6 +679,7 @@
     zgradiOmrezje(box);
     osveziGasBlok();
     osveziPromet();
+    osveziTvl();
     zazeniOmrezje();
     if (!netVidnostVezana) {
       netVidnostVezana = true;
