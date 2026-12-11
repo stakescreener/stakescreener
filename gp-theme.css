@@ -413,6 +413,12 @@ html,body{background:var(--gp-bg)}
 .gpm-t td,.gpm-t th{white-space:nowrap}
 @media (max-width:600px){#gpm-sec{padding:0 12px 12px}}
 #gpm-sec .gpv-opomba a{color:#5ee0ff;text-decoration:none}
+/* HEXITY Screener (gp-hexity.js) - same layout as MAXIMUS */
+#gphx-sec{padding:0 20px 16px;margin:0 0 18px}
+#gphx-sec .gpv-opomba a{color:#5ee0ff;text-decoration:none}
+.gpm-pod.gphx-rok,.gpm-t td.gphx-rok{color:#d9a35a}
+.gpm-pod.gphx-bleed,.gpm-t td.gphx-bleed{color:#ff5c5c}
+@media (max-width:600px){#gphx-sec{padding:0 12px 12px}}
 /* MAXIMUS table on phones (24 Nov 2026): fewer columns instead of overflowing the card */
 .gpm-t .gpm-kratko{display:none}
 @media (max-width:700px){

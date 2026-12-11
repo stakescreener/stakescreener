@@ -181,5 +181,10 @@ Change log of the additions
 2026-12-10  Small charts in the three network cards: daily DEX volume (last 90 days,
             DefiLlama), base fee of the last 1024 blocks (about 3 hours, eth_feeHistory)
             and TVL (last 90 days). Volume and TVL on a log scale. Cards keep their size.
+2026-12-11  HEXITY Screener: Hexity pooled HEX stakes (hexity.jolt.build) on PulseChain and
+            Ethereum. stHEX per wallet, HEX per stHEX today (principal + yield to date minus
+            the creator fee on the yield, from the HEX contract; matches the official site),
+            stake end and the redeem deadline before unredeemed HEX starts to bleed, plus a
+            table of open pools. Read from the pool factories and pools. Not added to the total.
 
 Contact: info@stakescreener.com
