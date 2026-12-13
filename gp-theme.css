@@ -467,3 +467,7 @@ html,body{background:var(--gp-bg)}
 .gps-act{display:flex;gap:8px;flex-wrap:wrap}
 .gps-p{background:#5b2bd6;border-color:#5b2bd6}
 .gps-note{font-size:12px;color:#6f6990;margin-top:10px}
+/* ACTUATOR Screener (gp-actuator.js) - 13 Dec 2026 */
+#gpac-sec{padding:0 20px 16px;margin:0 0 18px}
+#gpac-sec .gpv-opomba a{color:#5ee0ff;text-decoration:none}
+@media (max-width:600px){#gpac-sec{padding:0 12px 12px}}

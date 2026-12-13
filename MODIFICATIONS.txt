@@ -187,4 +187,12 @@ Change log of the additions
             stake end and the redeem deadline before unredeemed HEX starts to bleed, plus a
             table of open pools. Read from the pool factories and pools. Not added to the total.
 
+2026-12-13  ACTUATOR Screener: Actuator HEX Time Tokens (actuator.finance) on PulseChain.
+            Per wallet: stakes wrapped in Actuator (staked HEX + yield to date from the HEX
+            contract, HTT minted against each, the owner's remaining part, and when to end the
+            stake before others can end it for a subsidy or the HEX late penalty starts), HTT
+            held (redemption date, PulseX price in HEX) and ACTR (wallet, vaults, uncollected
+            HTT fees), plus a table of all HTT in circulation. Read from the HEXTimeTokenManager,
+            HTT tokens and ACTR contracts (verified, no admin keys). Not added to the total.
+
 Contact: info@stakescreener.com
