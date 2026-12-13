@@ -278,9 +278,13 @@
       'once the stakes behind it are ended; anyone can end them from that day, and after 3 more days the one who ends a stake gets up to 10% of its rewards ' +
       '(taken from the stake owner’s share first). Stake value so far = staked HEX + yield to date from the HEX contract; ' +
       '“your part” is that value minus the HTT minted against it, if the stake is ended on time. HTT prices are from the deepest PulseX pair with HEX. ' +
-      'ACTR farm (LP) deposits are not shown. Nothing here is added to the total. Mint, redeem and end stakes: '));
-    var a = el('a', null, 'actuator.finance'); a.href = 'https://actuator.finance/'; a.target = '_blank'; a.rel = 'noopener';
-    op.appendChild(a);
+      'ACTR farm (LP) deposits are not shown. Nothing here is added to the total. ' +
+      'Mint, redeem and end stakes with the official app — three ways to open it: the hosted app ('));
+    var a1 = el('a', null, 'app.actuator.finance'); a1.href = 'https://app.actuator.finance/'; a1.target = '_blank'; a1.rel = 'noopener';
+    op.appendChild(a1);
+    op.appendChild(document.createTextNode('), the same build pinned on IPFS, or a local runner you download and start on your own computer (SHA-256 listed). All three on '));
+    var a2 = el('a', null, 'actuator.finance/app'); a2.href = 'https://www.actuator.finance/app'; a2.target = '_blank'; a2.rel = 'noopener';
+    op.appendChild(a2);
     op.appendChild(document.createTextNode(' (official site). Informational only, not financial advice.'));
     sec.appendChild(op);
     sec.appendChild(el('div', 'gp-loc'));
