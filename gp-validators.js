@@ -163,6 +163,21 @@
     var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
     return u;
   }
+  // Long explanation folded under "How it is calculated"; official site + disclaimer stay visible (13 Dec 2026)
+  function zlozi(op) {
+    var VIR = null;
+    var d = el('details', 'wbal-more gpc-vec gp-zlozi');
+    d.appendChild(el('summary', null, 'How it is calculated'));
+    d.appendChild(op); sec.appendChild(d);
+    var v = el('div', 'wbal-note gpv-opomba gp-vir');
+    if (VIR) {
+      v.appendChild(document.createTextNode('Official site: '));
+      var a = el('a', null, VIR[0]); a.href = VIR[1]; a.target = '_blank'; a.rel = 'noopener';
+      v.appendChild(a); v.appendChild(document.createTextNode(' \u00b7 '));
+    }
+    v.appendChild(document.createTextNode('Read-only \u00b7 Informational only, not financial advice.'));
+    sec.appendChild(v);
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpv-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -207,7 +222,7 @@
     tabEl = el('div', 'gpv-tab'); sec.appendChild(tabEl);
     vouchEl = el('div', 'gpv-vouch'); sec.appendChild(vouchEl);
     refEl = el('div', 'gpv-ref'); sec.appendChild(refEl);
-    sec.appendChild(el('div', 'wbal-note gpv-opomba',
+    zlozi(el('div', 'wbal-note gpv-opomba',
       'Read-only. Validators are found from the payouts (withdrawals) to the wallets above \u2014 FusionScan \u2014 ' +
       'or added by index / public key. Status and balance come from the PulseChain beacon chain (PublicNode). ' +
       'Payouts are what was swept to the withdrawal address; 7-day APR is an estimate from those payouts. ' +

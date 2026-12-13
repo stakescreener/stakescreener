@@ -224,6 +224,21 @@
     var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
     return u;
   }
+  // Long explanation folded under "How it is calculated"; official site + disclaimer stay visible (13 Dec 2026)
+  function zlozi(op) {
+    var VIR = ['maximusdao.com', 'https://www.maximusdao.com/'];
+    var d = el('details', 'wbal-more gpc-vec gp-zlozi');
+    d.appendChild(el('summary', null, 'How it is calculated'));
+    d.appendChild(op); sec.appendChild(d);
+    var v = el('div', 'wbal-note gpv-opomba gp-vir');
+    if (VIR) {
+      v.appendChild(document.createTextNode('Official site: '));
+      var a = el('a', null, VIR[0]); a.href = VIR[1]; a.target = '_blank'; a.rel = 'noopener';
+      v.appendChild(a); v.appendChild(document.createTextNode(' \u00b7 '));
+    }
+    v.appendChild(document.createTextNode('Read-only \u00b7 Informational only, not financial advice.'));
+    sec.appendChild(v);
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpm-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -250,7 +265,7 @@
     var a = el('a', null, 'maximusdao.com'); a.href = 'https://www.maximusdao.com/'; a.target = '_blank'; a.rel = 'noopener';
     op.appendChild(a);
     op.appendChild(document.createTextNode(' (official site). Informational only, not financial advice.'));
-    sec.appendChild(op);
+    zlozi(op);
     sec.appendChild(el('div', 'gp-loc'));
   }
   function vstavi(n) {

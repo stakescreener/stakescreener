@@ -194,6 +194,21 @@
     var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
     return u;
   }
+  // Long explanation folded under "How it is calculated"; official site + disclaimer stay visible (13 Dec 2026)
+  function zlozi(op) {
+    var VIR = ['communis.app', 'https://communis.app/'];
+    var d = el('details', 'wbal-more gpc-vec gp-zlozi');
+    d.appendChild(el('summary', null, 'How it is calculated'));
+    d.appendChild(op); sec.appendChild(d);
+    var v = el('div', 'wbal-note gpv-opomba gp-vir');
+    if (VIR) {
+      v.appendChild(document.createTextNode('Official site: '));
+      var a = el('a', null, VIR[0]); a.href = VIR[1]; a.target = '_blank'; a.rel = 'noopener';
+      v.appendChild(a); v.appendChild(document.createTextNode(' \u00b7 '));
+    }
+    v.appendChild(document.createTextNode('Read-only \u00b7 Informational only, not financial advice.'));
+    sec.appendChild(v);
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpc-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -206,7 +221,7 @@
     opozEl = el('div', 'gpc-opoz'); sec.appendChild(opozEl);
     denEl = el('div', 'gpc-den'); sec.appendChild(denEl);
     tabEl = el('div', 'gpv-tab'); sec.appendChild(tabEl);
-    sec.appendChild(el('div', 'wbal-note gpv-opomba',
+    zlozi(el('div', 'wbal-note gpv-opomba',
       'Read-only. Communis (COM) mints bonuses for native HEX stakes: a Start bonus (stakes of 180+ days) is an advance ' +
       'on the total; the End bonus (365+ days) is the rest and can only be minted in the ' + ROK + ' days after the stake ' +
       'is due \u2014 and only while the stake is still active in HEX, so mint it before ending the stake. Half of each End ' +

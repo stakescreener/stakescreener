@@ -155,6 +155,21 @@
     var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
     return u;
   }
+  // Long explanation folded under "How it is calculated"; official site + disclaimer stay visible (13 Dec 2026)
+  function zlozi(op) {
+    var VIR = ['icosa.pro', 'https://icosa.pro/'];
+    var d = el('details', 'wbal-more gpc-vec gp-zlozi');
+    d.appendChild(el('summary', null, 'How it is calculated'));
+    d.appendChild(op); sec.appendChild(d);
+    var v = el('div', 'wbal-note gpv-opomba gp-vir');
+    if (VIR) {
+      v.appendChild(document.createTextNode('Official site: '));
+      var a = el('a', null, VIR[0]); a.href = VIR[1]; a.target = '_blank'; a.rel = 'noopener';
+      v.appendChild(a); v.appendChild(document.createTextNode(' \u00b7 '));
+    }
+    v.appendChild(document.createTextNode('Read-only \u00b7 Informational only, not financial advice.'));
+    sec.appendChild(v);
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpi-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -165,7 +180,7 @@
     sec.appendChild(uvod("What is Icosa?", "Stake HDRN or ICSA to earn ICSA (and HDRN).", ["A HDRN stake earns ICSA; an ICSA stake earns ICSA and HDRN (one stake of each per address).", "Ending before the minimum length (30–360 days, by stake size) cuts both the reward and the principal — the figures show what ending today would pay.", "WAATSA NFTs from the 2022 launch earn ICSA with no penalty."]));
     statEl = el('div', 'wbal-note gpv-stanje'); sec.appendChild(statEl);
     vsebEl = el('div', 'gpc-den'); sec.appendChild(vsebEl);
-    sec.appendChild(el('div', 'wbal-note gpv-opomba',
+    zlozi(el('div', 'wbal-note gpv-opomba',
       'Read-only. Icosa: a HDRN stake earns ICSA; an ICSA stake earns ICSA and HDRN (one of each per address). Ending ' +
       'before the minimum stake length (30\u2013360 days, by stake size) cuts both the reward and the principal in ' +
       'proportion to the days served \u2014 the figures above are a simulation of ending now, exactly as the contract would pay. ' +

@@ -479,3 +479,5 @@ html,body{background:var(--gp-bg)}
 .gp-uvod li{margin:2px 0}
 .gp-zlozi{margin-top:6px}
 @media (max-width:600px){.gp-uvod{font-size:13.5px}}
+.gp-vir{margin-top:6px}
+.gp-vir a{color:#5ee0ff;text-decoration:none}
