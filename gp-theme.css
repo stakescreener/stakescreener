@@ -471,3 +471,11 @@ html,body{background:var(--gp-bg)}
 #gpac-sec{padding:0 20px 16px;margin:0 0 18px}
 #gpac-sec .gpv-opomba a{color:#5ee0ff;text-decoration:none}
 @media (max-width:600px){#gpac-sec{padding:0 12px 12px}}
+/* Plain-language intro at the top of a screener section + collapsible full table - 13 Dec 2026 */
+.gp-uvod{font-family:var(--wb-sans);font-size:14px;line-height:1.6;color:#cfcce4;margin:2px 0 12px;max-width:860px}
+.gp-uvod p{margin:0 0 4px}
+.gp-uvod b{color:#f2f0fa}
+.gp-uvod ul{margin:0;padding-left:20px}
+.gp-uvod li{margin:2px 0}
+.gp-zlozi{margin-top:6px}
+@media (max-width:600px){.gp-uvod{font-size:13.5px}}

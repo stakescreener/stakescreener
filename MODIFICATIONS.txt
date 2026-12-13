@@ -198,4 +198,7 @@ Change log of the additions
 2026-12-13  ACTUATOR Screener note: links to the official app and to actuator.finance/app,
             which lists the three ways to open it (hosted app, IPFS build, local runner).
 
+2026-12-13  ACTUATOR Screener: short plain-language intro at the top (what Actuator is, which
+            stakes work, buyers' side, audits); the full HTT table is now collapsed by default.
+
 Contact: info@stakescreener.com

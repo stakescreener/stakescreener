@@ -260,7 +260,15 @@
   }
 
   /* ---------- display ---------- */
-  var sec, statEl, vsebEl, tabEl, zadnji = null, tece = false;
+  var sec, statEl, vsebEl, tabEl, tabSum, tabNot, zadnji = null, tece = false;
+  // Short plain-language intro shown at the top of the section
+  function uvod(naslov, glavno, tocke) {
+    var u = el('div', 'gp-uvod'), p = el('p');
+    p.appendChild(el('b', null, naslov + ' ')); p.appendChild(document.createTextNode(glavno));
+    u.appendChild(p);
+    var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
+    return u;
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpac-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -268,12 +276,21 @@
     hdr.appendChild(el('span', 'wbal-title2', 'Screener'));
     hdr.appendChild(el('span', 'gpv-veriga', 'HEX Time Tokens · HTT'));
     sec.appendChild(hdr);
+    sec.appendChild(uvod('What is Actuator?', 'Sell the HEX your stake will pay out in the future — today, without ending the stake.', [
+      'Works with HEX stakes that are a Hedron HSI: an existing HSI, or a new stake started through Actuator. Ordinary stakes from go.hex.com cannot be moved in.',
+      'Against the stake you mint HEX Time Tokens: HTT-N is worth 1 HEX on HEX day N. Sell them on PulseX for liquidity now.',
+      'Buyers get HEX at a discount: HTT trade below 1 HEX and redeem 1:1 on their date.',
+      'Contracts are verified, with no admin keys; audited by Dedaub and SourceHat.'
+    ]));
     statEl = el('div', 'wbal-note gpv-stanje'); sec.appendChild(statEl);
     vsebEl = el('div', 'gpc-den'); sec.appendChild(vsebEl);
-    tabEl = el('div', 'gpv-tab gpm-tab'); sec.appendChild(tabEl);
+    tabEl = el('details', 'wbal-more gpc-vec gp-zlozi');
+    tabSum = el('summary', null, 'All HTT in circulation'); tabEl.appendChild(tabSum);
+    tabNot = el('div', 'gpv-tab gpm-tab'); tabEl.appendChild(tabNot);
+    tabEl.hidden = true; sec.appendChild(tabEl);
     var op = el('div', 'wbal-note gpv-opomba');
     op.appendChild(document.createTextNode(
-      'Read-only, PulseChain. Actuator wraps a HEX stake (Hedron HSI) and lets its owner mint HEX Time Tokens (HTT) against it — ' +
+      'Read-only, PulseChain. Actuator wraps a HEX stake that is a Hedron HSI (an existing HSI, or a new stake started through Actuator — ordinary HEX stakes cannot be moved in) and lets its owner mint HEX Time Tokens (HTT) against it — ' +
       'at most 1 HTT per 1 HEX of the stake, with a 1% creation fee to ACTR holders. HTT-N can be redeemed 1:1 for HEX from HEX day N (the date shown), ' +
       'once the stakes behind it are ended; anyone can end them from that day, and after 3 more days the one who ends a stake gets up to 10% of its rewards ' +
       '(taken from the stake owner’s share first). Stake value so far = staked HEX + yield to date from the HEX contract; ' +
@@ -345,9 +362,11 @@
   }
 
   function tabela(v, c) {
-    tabEl.textContent = '';
+    tabNot.textContent = '';
     var vrst = v.tok.filter(function (t) { return t.sup > 0n; }).sort(function (x, y) { return x.m - y.m; });
+    tabEl.hidden = !vrst.length;
     if (!vrst.length) return;
+    tabSum.textContent = 'All HTT in circulation (' + vrst.length + ')';
     var t = el('table', 'wbal-tbl gpv-tbl gpm-t'), th = el('tr');
     [['Token'], ['Redeem from'], ['In circulation', 'gpm-skrij'], ['HEX ready', 'gpm-skrij'], ['PulseX price'], ['Status']].forEach(function (s) { th.appendChild(el('th', s[1] || null, s[0])); });
     var thead = el('thead'); thead.appendChild(th); t.appendChild(thead);
@@ -364,14 +383,14 @@
       tb.appendChild(r);
     });
     t.appendChild(tb);
-    var ovoj = el('div', 'wbal-scroll gpv-scroll'); ovoj.appendChild(t); tabEl.appendChild(ovoj);
+    var ovoj = el('div', 'wbal-scroll gpv-scroll'); ovoj.appendChild(t); tabNot.appendChild(ovoj);
   }
 
   function nalozi() {
     if (tece) return;
     var wal = denarnice();
     zadnji = localStorage.getItem(K_WAL);
-    vsebEl.textContent = ''; tabEl.textContent = '';
+    vsebEl.textContent = ''; tabNot.textContent = '';
     tece = true;
     statEl.textContent = 'Reading Actuator…';
     preberi(wal)
