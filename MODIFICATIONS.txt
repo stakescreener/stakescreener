@@ -201,4 +201,8 @@ Change log of the additions
 2026-12-13  ACTUATOR Screener: short plain-language intro at the top (what Actuator is, which
             stakes work, buyers' side, audits); the full HTT table is now collapsed by default.
 
+2026-12-13  HEXITY, MAXIMUS, COMMUNIS, HEDRON, ICOSA, LIQUID LOANS and VALIDATOR Screeners: a short
+            plain-language intro at the top of each section (what the protocol is and the key
+            rules). The full pool tables of HEXITY and MAXIMUS are now collapsed by default.
+
 Contact: info@stakescreener.com

@@ -147,6 +147,14 @@
 
   /* ---------- display ---------- */
   var sec, statEl, vsebEl, zadnji = null, tece = false;
+  // Short plain-language intro shown at the top of the section (13 Dec 2026)
+  function uvod(naslov, glavno, tocke) {
+    var u = el('div', 'gp-uvod'), p = el('p');
+    p.appendChild(el('b', null, naslov + ' ')); p.appendChild(document.createTextNode(glavno));
+    u.appendChild(p);
+    var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
+    return u;
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpi-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -154,6 +162,7 @@
     hdr.appendChild(el('span', 'wbal-title2', 'Screener'));
     hdr.appendChild(el('span', 'gpv-veriga', 'ICSA \u00b7 HDRN \u00b7 WAATSA'));
     sec.appendChild(hdr);
+    sec.appendChild(uvod("What is Icosa?", "Stake HDRN or ICSA to earn ICSA (and HDRN).", ["A HDRN stake earns ICSA; an ICSA stake earns ICSA and HDRN (one stake of each per address).", "Ending before the minimum length (30–360 days, by stake size) cuts both the reward and the principal — the figures show what ending today would pay.", "WAATSA NFTs from the 2022 launch earn ICSA with no penalty."]));
     statEl = el('div', 'wbal-note gpv-stanje'); sec.appendChild(statEl);
     vsebEl = el('div', 'gpc-den'); sec.appendChild(vsebEl);
     sec.appendChild(el('div', 'wbal-note gpv-opomba',

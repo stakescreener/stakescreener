@@ -148,6 +148,14 @@
 
   /* ---------- display ---------- */
   var sec, statEl, sysEl, vsebEl, zadnji = null, tece = false;
+  // Short plain-language intro shown at the top of the section (13 Dec 2026)
+  function uvod(naslov, glavno, tocke) {
+    var u = el('div', 'gp-uvod'), p = el('p');
+    p.appendChild(el('b', null, naslov + ' ')); p.appendChild(document.createTextNode(glavno));
+    u.appendChild(p);
+    var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
+    return u;
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpl-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -155,6 +163,7 @@
     hdr.appendChild(el('span', 'wbal-title2', 'Screener'));
     hdr.appendChild(el('span', 'gpv-veriga', 'Vaults \u00b7 USDL \u00b7 Stability Pool \u00b7 LOAN'));
     sec.appendChild(hdr);
+    sec.appendChild(uvod("What is Liquid Loans?", "Borrow USDL, a dollar stablecoin, against your PLS — 0% interest, one-time fee.", ["A fork of Liquity v1: immutable, no admin keys.", "Keep your vault above 110% collateral, or it is liquidated. If the whole system falls below 150% (Recovery Mode), more vaults are at risk.", "LOAN stakers earn the fees; the Stability Pool earns PLS from liquidations."]));
     statEl = el('div', 'wbal-note gpv-stanje'); sec.appendChild(statEl);
     sysEl = el('div', 'gpv-pov gpl-sys'); sec.appendChild(sysEl);
     vsebEl = el('div', 'gpc-den'); sec.appendChild(vsebEl);

@@ -155,6 +155,14 @@
   var tece = false, zadnjiWal = null, zadnjiIds = null;
   var slabiVnos = '';   // last invalid manual entry (the message stays after loading)
 
+  // Short plain-language intro shown at the top of the section (13 Dec 2026)
+  function uvod(naslov, glavno, tocke) {
+    var u = el('div', 'gp-uvod'), p = el('p');
+    p.appendChild(el('b', null, naslov + ' ')); p.appendChild(document.createTextNode(glavno));
+    u.appendChild(p);
+    var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
+    return u;
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpv-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -165,6 +173,7 @@
     osv.addEventListener('click', function () { nalozi(); });
     hdr.appendChild(osv);
     sec.appendChild(hdr);
+    sec.appendChild(uvod("What is this?", "Your PulseChain validators — found from the payouts to your wallets, or added by index or public key.", ["Status and balance come from the beacon chain; payouts and an estimated 7-day APR from the withdrawals."]));
 
     var add = el('div', 'wbal-add gpv-add');
     vnos = el('input', 'wbal-input wbal-input-wide');

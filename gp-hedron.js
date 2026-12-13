@@ -154,6 +154,14 @@
 
   /* ---------- display ---------- */
   var sec, statEl, denEl, tabEl;
+  // Short plain-language intro shown at the top of the section (13 Dec 2026)
+  function uvod(naslov, glavno, tocke) {
+    var u = el('div', 'gp-uvod'), p = el('p');
+    p.appendChild(el('b', null, naslov + ' ')); p.appendChild(document.createTextNode(glavno));
+    u.appendChild(p);
+    var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
+    return u;
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gph-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -161,6 +169,7 @@
     hdr.appendChild(el('span', 'wbal-title2', 'Screener'));
     hdr.appendChild(el('span', 'gpv-veriga', 'HDRN'));
     sec.appendChild(hdr);
+    sec.appendChild(uvod("What is Hedron?", "Mint HDRN from your active HEX stakes — extra tokens without touching the stake.", ["1 T-share earns 1,000 HDRN per day served. Mint any time; there is no deadline.", "Stakes can also become HSIs (Hedron Stake Instances), which other apps such as Actuator use.", "A stake with an open Hedron loan cannot mint until the loan is repaid."]));
     statEl = el('div', 'wbal-note gpv-stanje'); sec.appendChild(statEl);
     denEl = el('div', 'gpc-den'); sec.appendChild(denEl);
     tabEl = el('div', 'gpv-tab'); sec.appendChild(tabEl);

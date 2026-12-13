@@ -186,6 +186,14 @@
 
   /* ---------- display ---------- */
   var sec, statEl, opozEl, denEl, tabEl;
+  // Short plain-language intro shown at the top of the section (13 Dec 2026)
+  function uvod(naslov, glavno, tocke) {
+    var u = el('div', 'gp-uvod'), p = el('p');
+    p.appendChild(el('b', null, naslov + ' ')); p.appendChild(document.createTextNode(glavno));
+    u.appendChild(p);
+    var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
+    return u;
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpc-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -193,6 +201,7 @@
     hdr.appendChild(el('span', 'wbal-title2', 'Screener'));
     hdr.appendChild(el('span', 'gpv-veriga', 'COM'));
     sec.appendChild(hdr);
+    sec.appendChild(uvod("What is Communis?", "Extra COM tokens for your native HEX stakes — bonuses you mint yourself, for free.", ["Start bonus (stakes of 180+ days): an advance you can mint early.", "End bonus (stakes of 365+ days): mint it in its window once the stake is due, while the stake is still active — after you end the stake in HEX it is lost.", "Half of each End bonus becomes a debt. Staked COM that covers it earns 1/80 every 91 days."]));
     statEl = el('div', 'wbal-note gpv-stanje'); sec.appendChild(statEl);
     opozEl = el('div', 'gpc-opoz'); sec.appendChild(opozEl);
     denEl = el('div', 'gpc-den'); sec.appendChild(denEl);

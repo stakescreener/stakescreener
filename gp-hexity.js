@@ -228,7 +228,15 @@
     return !p.zacet && BigInt(Math.floor(Date.now() / 1000)) <= p.mintEnd;
   }
 
-  var sec, statEl, vsebEl, tabEl, zadnji = null, tece = false;
+  var sec, statEl, vsebEl, tabEl, tabSum, tabNot, zadnji = null, tece = false;
+  // Short plain-language intro shown at the top of the section (13 Dec 2026)
+  function uvod(naslov, glavno, tocke) {
+    var u = el('div', 'gp-uvod'), p = el('p');
+    p.appendChild(el('b', null, naslov + ' ')); p.appendChild(document.createTextNode(glavno));
+    u.appendChild(p);
+    var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
+    return u;
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gphx-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -236,9 +244,13 @@
     hdr.appendChild(el('span', 'wbal-title2', 'Screener'));
     hdr.appendChild(el('span', 'gpv-veriga', 'pooled HEX stakes · stHEX'));
     sec.appendChild(hdr);
+    sec.appendChild(uvod("What is Hexity?", "Pool your HEX with others into one big HEX stake and get stHEX — a token you can hold or sell.", ["Each pool stakes once, for a fixed length. Deposit HEX before the stake starts and get 1 stHEX per HEX.", "While the stake runs, stHEX can be sold on a DEX. After it ends, redeem stHEX for the pool’s HEX (plus Hedron).", "Redeem within 14 days of the stake end — after that, unredeemed HEX loses 1% every 7 days.", "Pool contracts are verified, with no owner or admin keys."]));
     statEl = el('div', 'wbal-note gpv-stanje'); sec.appendChild(statEl);
     vsebEl = el('div', 'gpc-den'); sec.appendChild(vsebEl);
-    tabEl = el('div', 'gpv-tab gpm-tab'); sec.appendChild(tabEl);
+    tabEl = el('details', 'wbal-more gpc-vec gp-zlozi');
+    tabSum = el('summary', null, 'All open pools'); tabEl.appendChild(tabSum);
+    tabNot = el('div', 'gpv-tab gpm-tab'); tabEl.appendChild(tabNot);
+    tabEl.hidden = true; sec.appendChild(tabEl);
     var op = el('div', 'wbal-note gpv-opomba');
     op.appendChild(document.createTextNode(
       'Read-only. Each Hexity pool stakes HEX once and issues stHEX 1:1 for the HEX deposited. ' +
@@ -290,12 +302,14 @@
   }
 
   function tabela(vsi) {
-    tabEl.textContent = '';
+    tabNot.textContent = '';
     var vrst = [];
     vsi.forEach(function (v) {
       v.bazeni.forEach(function (p) { if (odprt(p)) vrst.push([v, p]); });
     });
+    tabEl.hidden = !vrst.length;
     if (!vrst.length) return;
+    tabSum.textContent = 'All open pools (' + vrst.length + ')';
     var t = el('table', 'wbal-tbl gpv-tbl gpm-t'), th = el('tr');
     [['Pool'], ['Chain'], ['Stake', 'gpm-skrij'], ['HEX in pool'], ['stHEX', 'gpm-skrij'], ['HEX per stHEX'], ['Fee', 'gpm-skrij'], ['Status']].forEach(function (s) { th.appendChild(el('th', s[1] || null, s[0])); });
     var thead = el('thead'); thead.appendChild(th); t.appendChild(thead);
@@ -318,14 +332,14 @@
       tb.appendChild(r);
     });
     t.appendChild(tb);
-    var ovoj = el('div', 'wbal-scroll gpv-scroll'); ovoj.appendChild(t); tabEl.appendChild(ovoj);
+    var ovoj = el('div', 'wbal-scroll gpv-scroll'); ovoj.appendChild(t); tabNot.appendChild(ovoj);
   }
 
   function nalozi() {
     if (tece) return;
     var wal = denarnice();
     zadnji = localStorage.getItem(K_WAL);
-    vsebEl.textContent = ''; tabEl.textContent = '';
+    vsebEl.textContent = ''; tabNot.textContent = '';
     tece = true;
     statEl.textContent = 'Reading Hexity pools…';
     var vsi = [], napake = [];

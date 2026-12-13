@@ -215,7 +215,15 @@
   }
 
   /* ---------- display ---------- */
-  var sec, statEl, vsebEl, tabEl, zadnji = null, tece = false;
+  var sec, statEl, vsebEl, tabEl, tabSum, tabNot, zadnji = null, tece = false;
+  // Short plain-language intro shown at the top of the section (13 Dec 2026)
+  function uvod(naslov, glavno, tocke) {
+    var u = el('div', 'gp-uvod'), p = el('p');
+    p.appendChild(el('b', null, naslov + ' ')); p.appendChild(document.createTextNode(glavno));
+    u.appendChild(p);
+    var ul = el('ul'); tocke.forEach(function (t) { ul.appendChild(el('li', null, t)); }); u.appendChild(ul);
+    return u;
+  }
   function zgradi() {
     sec = el('div', null); sec.id = 'gpm-sec';
     var hdr = el('div', 'wbal-hdr gpv-hdr');
@@ -223,9 +231,13 @@
     hdr.appendChild(el('span', 'wbal-title2', 'Screener'));
     hdr.appendChild(el('span', 'gpv-veriga', 'MAXI \u00b7 BASE \u00b7 TRIO \u00b7 LUCKY \u00b7 DECI \u00b7 TEAM'));
     sec.appendChild(hdr);
+    sec.appendChild(uvod("What is Maximus?", "Pool tokens (MAXI, BASE, TRIO, LUCKY, DECI) — each one is a share of one big HEX stake held for all its holders.", ["This screener shows how much HEX backs each token today.", "The full HEX value can only be redeemed in the pool’s redeem window (MAXI: after its stake ends). Before that, the only exit is a DEX sale, often below the backing.", "TEAM is the DAO token: it receives half of the Bigger Pays Better bonus of BASE, TRIO, LUCKY and DECI."]));
     statEl = el('div', 'wbal-note gpv-stanje'); sec.appendChild(statEl);
     vsebEl = el('div', 'gpc-den'); sec.appendChild(vsebEl);
-    tabEl = el('div', 'gpv-tab gpm-tab'); sec.appendChild(tabEl);
+    tabEl = el('details', 'wbal-more gpc-vec gp-zlozi');
+    tabSum = el('summary', null, 'All pools'); tabEl.appendChild(tabSum);
+    tabNot = el('div', 'gpv-tab gpm-tab'); tabEl.appendChild(tabNot);
+    tabEl.hidden = true; sec.appendChild(tabEl);
     var op = el('div', 'wbal-note gpv-opomba');
     op.appendChild(document.createTextNode(
       'Read-only. Maximus pools are shared HEX stakes: each token is a claim on the pool\u2019s HEX. ' +
@@ -303,12 +315,14 @@
   }
 
   function tabela(vsi) {
-    tabEl.textContent = '';
+    tabNot.textContent = '';
     var vrst = [];
     vsi.forEach(function (v) {
       POOLS.forEach(function (p) { vrst.push([v, v.pools[p.t], p]); });
     });
+    tabEl.hidden = !vrst.length;
     if (!vrst.length) return;
+    tabSum.textContent = 'All pools (' + vrst.length + ')';
     var t = el('table', 'wbal-tbl gpv-tbl gpm-t'), th = el('tr');
     [['Pool'], ['Chain'], ['Stake', 'gpm-skrij'], ['HEX in stake'], ['Supply', 'gpm-skrij'], ['HEX per token'], ['Next redeem']].forEach(function (s) { th.appendChild(el('th', s[1] || null, s[0])); });
     var thead = el('thead'); thead.appendChild(th); t.appendChild(thead);
@@ -328,14 +342,14 @@
       tb.appendChild(r);
     });
     t.appendChild(tb);
-    var ovoj = el('div', 'wbal-scroll gpv-scroll'); ovoj.appendChild(t); tabEl.appendChild(ovoj);
+    var ovoj = el('div', 'wbal-scroll gpv-scroll'); ovoj.appendChild(t); tabNot.appendChild(ovoj);
   }
 
   function nalozi() {
     if (tece) return;
     var wal = denarnice();
     zadnji = localStorage.getItem(K_WAL);
-    vsebEl.textContent = ''; tabEl.textContent = '';
+    vsebEl.textContent = ''; tabNot.textContent = '';
     tece = true;
     statEl.textContent = 'Reading Maximus pools\u2026';
     var vsi = [], napake = [];
