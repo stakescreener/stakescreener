@@ -208,4 +208,8 @@ Change log of the additions
 2026-12-13  All screener sections: the long explanation is folded under "How it is calculated";
             a short visible line keeps the official site link and the disclaimer.
 
+2026-12-16  Footer (index.html and info.html): states what StakeScreener adds (Wallets, protocol
+            screeners, Safe Manager, site verification) and that the Stakes view is based on
+            HEX Stake Analyzer; adds a link to the Safe Manager. License and source lines unchanged.
+
 Contact: info@stakescreener.com
