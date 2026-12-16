@@ -219,4 +219,9 @@ Change log of the additions
             commit 76c7320; serve.py and verify.py). Links to it on the Safe Manager page and
             in Verify this site.
 
+2026-12-16  Safe Manager 1.0.1: opened as a local file it now explains how to start it (wallets
+            do not connect to file:// pages); when the chain is switched and Load is pressed at
+            the same time, only the latest load updates the page (fixes a false "RPC not
+            reachable" message). Local package adds double-click starters for Mac/Linux/Windows.
+
 Contact: info@stakescreener.com

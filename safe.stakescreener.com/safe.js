@@ -295,12 +295,17 @@
     st.safe = a; try { history.replaceState(null, '', '#' + a + (st.ch === 'eth' ? '&eth' : '')); } catch (e) {}
     stat('Reading the Safe on ' + CH[st.ch].name + '\u2026');
     ['sm-info', 'sm-stakes', 'sm-send'].forEach(function (id) { $(id).hidden = true; });
-    preberi().then(function (d) { st.d = d; stat(''); risi(); }, function (e) { st.d = null; stat(e.message || String(e), true); });
+    var zap = st.zap = (st.zap || 0) + 1;   // 16 Dec 2026: ignore results of an older, overlapping load
+    preberi().then(function (d) { if (zap !== st.zap) return; st.d = d; stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; stat(e.message || String(e), true); });
   }
 
   /* ---------- wallet ---------- */
   function eth() { return window.ethereum; }
+  // 16 Dec 2026: opened as a local file (file://) -> wallets are not injected; say how to start it
+  var KOT_DATOTEKA = location.protocol === 'file:';
+  var NAVODILO_DAT = 'Opened as a file, so your wallet cannot connect here. Start the local version with start-mac.command (Mac), start-linux.sh (Linux) or start-windows.bat (Windows), or run "python3 serve.py", then use http://127.0.0.1:8765';
   function povezi() {
+    if (!eth() && KOT_DATOTEKA) { stat(NAVODILO_DAT, true); return; }
     if (!eth()) { stat('No wallet found in this browser. Install or unlock MetaMask, Rabby or OKX Wallet.', true); return; }
     eth().request({ method: 'eth_requestAccounts' }).then(function (acc) {
       st.acc = acc && acc[0] || null;
@@ -372,6 +377,7 @@
     $('sm-load').addEventListener('click', nalozi);
     $('sm-addr').addEventListener('keydown', function (e) { if (e.key === 'Enter') nalozi(); });
     $('sm-connect').addEventListener('click', povezi);
+    if (KOT_DATOTEKA) stat(NAVODILO_DAT, true);
     if (eth() && eth().on) {
       eth().on('accountsChanged', function (a) { st.acc = a && a[0] || null; osveziAcc(); if (st.d) risi(); });
       eth().on('chainChanged', function (c) { st.walletCh = String(c).toLowerCase(); osveziAcc(); if (st.d) risi(); });
