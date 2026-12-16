@@ -215,4 +215,8 @@ Change log of the additions
 2026-12-16  Header: link to the Safe Manager (opens the separate site safe.stakescreener.com in a
             new tab; dashed border to set it apart from the in-page links).
 
+2026-12-16  Safe Manager v1.0.0 released as a fixed local package (GitHub release safe-v1.0.0,
+            commit 76c7320; serve.py and verify.py). Links to it on the Safe Manager page and
+            in Verify this site.
+
 Contact: info@stakescreener.com
