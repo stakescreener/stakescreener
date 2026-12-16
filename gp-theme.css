@@ -32,6 +32,9 @@ html,body{background:var(--gp-bg)}
 .gp-nav a{font-weight:700;font-size:13.5px;color:#cfe9ff;border:1px solid #2d3a55;border-radius:11px;padding:8px 14px;text-decoration:none}
 .gp-nav a:hover{border-color:#4f86ff}
 .gp-nav a.pod{border-color:#6d28d9;color:#e9d5ff}
+/* 16 Dec 2026: Safe Manager is a separate site (wallet connection) -> dashed border */
+.gp-nav a.zun{border-style:dashed;border-color:#6d28d9;color:#e9d5ff}
+.gp-nav a.zun:hover{border-color:#a78bfa;color:#fff}
 
 /* ---------- order of parts ---------- */
 #wbal-sec.on{display:flex;flex-direction:column}
