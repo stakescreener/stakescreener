@@ -32,6 +32,22 @@ function fail(int $code, string $msg): void {
     reply($code, ['status' => '0', 'message' => $msg, 'result' => null]);
 }
 
+// Daily usage counter (UTC day) for the watchdog report. Never blocks or breaks a request.
+function count_use(string $dir, string $field): void {
+    $f = $dir . '/stevec-' . gmdate('Y-m-d') . '.json';
+    $fh = @fopen($f, 'c+');
+    if (!$fh) return;
+    if (flock($fh, LOCK_EX)) {
+        $raw = stream_get_contents($fh);
+        $s = $raw ? json_decode($raw, true) : null;
+        if (!is_array($s)) $s = ['klici' => 0, 'zadetki' => 0, 'napake' => 0];
+        $s[$field] = (int)($s[$field] ?? 0) + 1;
+        ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($s));
+        flock($fh, LOCK_UN);
+    }
+    fclose($fh);
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') fail(405, 'Only GET');
 
 $private = dirname(__DIR__) . '/stakescreener-zasebno';
@@ -89,6 +105,7 @@ function rate_ok(string $dir): bool {
 $cacheFile = $private . '/cache/' . hash('sha256', $query) . '.json';
 if (is_file($cacheFile) && (time() - filemtime($cacheFile)) < CACHE_TTL) {
     header('X-SS-Cache: hit');
+    count_use($private, 'zadetki');
     readfile($cacheFile);
     exit;
 }
@@ -120,6 +137,7 @@ function upstream(string $url, string $dir): array {
         $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
         if ($lock) { ftruncate($lock, 0); rewind($lock); fwrite($lock, (string)microtime(true)); fflush($lock); }
+        count_use($dir, 'klici');                                  // every call to Blockscout costs credits
         if ($body !== false && $http === 200) break;
         if ($http !== 429 && $http < 500 && $http !== 0) break;   // real error: do not retry
         usleep(700000 * ($try + 1));
@@ -128,7 +146,7 @@ function upstream(string $url, string $dir): array {
     return [$body, $http];
 }
 [$body, $http] = upstream(UPSTREAM . '?chain_id=1&' . $query . '&apikey=' . rawurlencode($key), $private);
-if ($body === false || $http !== 200) fail(502, 'Upstream HTTP ' . $http);
+if ($body === false || $http !== 200) { count_use($private, 'napake'); fail(502, 'Upstream HTTP ' . $http); }
 $j = json_decode((string)$body, true);
 if (!is_array($j) || !isset($j['status'])) fail(502, 'Upstream bad answer');
 $okToCache = $j['status'] === '1' || in_array($j['message'] ?? '', ['No records found', 'No logs found'], true);
