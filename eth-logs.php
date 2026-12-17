@@ -14,7 +14,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
-const UPSTREAM  = 'https://eth.blockscout.com/api';
+const UPSTREAM  = 'https://api.blockscout.com/v2/api';   // Blockscout PRO API (key: proapi_...); chain_id=1 = Ethereum
 const CACHE_TTL = 600;            // seconds
 const RATE_MAX  = 120;            // requests per visitor ...
 const RATE_WIN  = 60;             // ... per this many seconds
@@ -99,12 +99,35 @@ $key = $key === false ? '' : trim($key);
 if ($key === '') fail(503, 'Proxy not configured');
 
 // ---------- upstream ----------
-$ch = curl_init(UPSTREAM . '?' . $query . '&apikey=' . rawurlencode($key));
-curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8,
-                        CURLOPT_USERAGENT => 'StakeScreener/1.0 (+https://stakescreener.com)']);
-$body = curl_exec($ch);
-$http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-curl_close($ch);
+// The Free plan allows 5 requests/second; app.js fires several queries at once. Calls to Blockscout are
+// therefore serialised (one at a time, at least 250 ms apart) and retried on 429/5xx, so the browser
+// never sees a failure that would switch app.js to the (unusable) public-RPC scan for the whole session.
+function upstream(string $url, string $dir): array {
+    $lock = @fopen($dir . '/upstream.lock', 'c+');
+    if ($lock) flock($lock, LOCK_EX);
+    $body = false; $http = 0;
+    for ($try = 0; $try < 4; $try++) {
+        if ($lock) {
+            rewind($lock);
+            $last = (float)stream_get_contents($lock);
+            $wait = 0.25 - (microtime(true) - $last);
+            if ($wait > 0) usleep((int)($wait * 1e6));
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8,
+                                CURLOPT_USERAGENT => 'StakeScreener/1.0 (+https://stakescreener.com)']);
+        $body = curl_exec($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($lock) { ftruncate($lock, 0); rewind($lock); fwrite($lock, (string)microtime(true)); fflush($lock); }
+        if ($body !== false && $http === 200) break;
+        if ($http !== 429 && $http < 500 && $http !== 0) break;   // real error: do not retry
+        usleep(700000 * ($try + 1));
+    }
+    if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
+    return [$body, $http];
+}
+[$body, $http] = upstream(UPSTREAM . '?chain_id=1&' . $query . '&apikey=' . rawurlencode($key), $private);
 if ($body === false || $http !== 200) fail(502, 'Upstream HTTP ' . $http);
 $j = json_decode((string)$body, true);
 if (!is_array($j) || !isset($j['status'])) fail(502, 'Upstream bad answer');

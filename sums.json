@@ -1,6 +1,6 @@
 {
  "site": "https://stakescreener.com",
- "generated": "2026-12-17 18:05 UTC",
+ "generated": "2026-12-17 18:10 UTC",
  "files": {
   ".htaccess": "804b2b27f2561d92f840b08be6bb7a8006ed7451d0dc4205079ff8a95b409a59",
   ".htaccess.example": "49e478cd27e8fc36eff83237c32874f7982315ecd3db73abf846a0cff89008e6",
@@ -11,7 +11,7 @@
   "app.js": "3f1d9d53a7d5b92f6bf0195708f3eabf8a662574afd14bbd39bb468a6b16eb72",
   "apple-touch-icon.png": "a9dc2af0704702e64251e2cf5f619b46f718a8c677155e66dcb719f07435a8bb",
   "code.php": "1d8d0e79b1aa29f46fb520f3f8b362c951e5af64d91bf926c8b288e85b1d679d",
-  "eth-logs.php": "d231538dd9e16d807ebc2e0fdb5dc6661de6c10778fdd4db47bc9d213d6e7037",
+  "eth-logs.php": "95a6319460c5e0dbd7d7adec2b10cd5d3f7a48205debbc2489bee80993edcadd",
   "favicon.ico": "ebad876591afbf67d57a429c5e1869d8be3bb9874e5990a666e42a0e8668701d",
   "favicon.png": "82fb9898727439f725d71db2bf5749c544fa73afc8e92cf4b889c82fcce7337a",
   "favicon.svg": "6ee816eff4fea7230e440c818de5e2a97107bafdd6117e2f1fa1fc313ef18e1f",
