@@ -224,4 +224,10 @@ Change log of the additions
             the same time, only the latest load updates the page (fixes a false "RPC not
             reachable" message). Local package adds double-click starters for Mac/Linux/Windows.
 
+2026-12-17  Ethereum stake history works again: Blockscout now limits keyless use of its API to
+            10 requests per ~11 minutes per IP, so the Ethereum scan stopped at 1%. New gp-ethsrc.js
+            (before app.js) sends those log queries to eth-logs.php on this site, which only allows
+            HEX/HSIM getLogs, adds the site API key server-side (never sent to the browser), caches
+            answers for 10 minutes and limits requests per visitor. app.js is unchanged.
+
 Contact: info@stakescreener.com
