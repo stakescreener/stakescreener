@@ -260,4 +260,7 @@ Change log of the additions
             Before/after preview; the connected owner cannot be removed or replaced here (no self lock-out);
             more than 1 signature needs an extra confirmation. Simulated first like every other action.
 
+2026-12-19  Safe Manager 1.4.1: the signatures field in "Owners and signatures" always shows its label
+            ("Signatures needed after:"), not only while it is empty.
+
 Contact: info@stakescreener.com

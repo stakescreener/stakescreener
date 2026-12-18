@@ -33,6 +33,7 @@
  * 1.4.0 (19 Dec 2026): owners and threshold - add, replace or remove an owner and change the signatures needed
  * (Safe OwnerManager: addOwnerWithThreshold, swapOwner, removeOwner, changeThreshold, executed by the Safe on itself).
  * Before/after preview; the connected owner can't be removed or replaced here; threshold > 1 needs an extra confirmation.
+ * 1.4.1: the signatures field always shows its label ("Signatures needed after:").
  */
 (function () {
   'use strict';
@@ -647,7 +648,9 @@
     var star = el('select', 'sm-in');
     d.owners.forEach(function (o) { var op = el('option', null, kratko(o) + (enako(o, st.acc) ? ' (connected)' : '')); op.value = o; star.appendChild(op); });
     var prag = el('input', 'sm-in sm-sm'); prag.inputMode = 'numeric'; prag.placeholder = 'Signatures needed'; prag.value = String(d.threshold);
-    row.appendChild(akc); row.appendChild(star); row.appendChild(nov); row.appendChild(prag);
+    var pragL = el('label'); pragL.style.cssText = 'display:flex;align-items:center;gap:8px;flex:0 0 auto;font-size:13px;color:#a7a1c4;white-space:nowrap';
+    pragL.appendChild(document.createTextNode('Signatures needed after:')); prag.style.flex = '0 0 90px'; prag.style.minWidth = '0'; pragL.appendChild(prag);
+    row.appendChild(akc); row.appendChild(star); row.appendChild(nov); row.appendChild(pragL);
     box.appendChild(row);
     var pred = el('div', 'sm-stat'); box.appendChild(pred);
     var potrdi = el('label', 'sm-stat'); var chk = el('input'); chk.type = 'checkbox'; potrdi.appendChild(chk);
@@ -660,7 +663,7 @@
     var kodaPomnilnik = {};
     function plan() {
       var a = akc.value, N = d.owners.length, T = Number(String(prag.value).trim());
-      nov.hidden = !(a === 'add' || a === 'swap'); star.hidden = !(a === 'remove' || a === 'swap'); prag.hidden = a === 'swap';
+      nov.hidden = !(a === 'add' || a === 'swap'); star.hidden = !(a === 'remove' || a === 'swap'); pragL.style.display = a === 'swap' ? 'none' : 'flex';
       if (a === 'swap') T = d.threshold;
       var ow = d.owners.slice(), n = nov.value.trim(), s = star.value, e = null, data = null, opis = '';
       var idx = ow.findIndex(function (o) { return enako(o, s); }), prev = idx > 0 ? ow[idx - 1] : SENTINEL;
