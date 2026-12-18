@@ -230,4 +230,10 @@ Change log of the additions
             HEX/HSIM getLogs, adds the site API key server-side (never sent to the browser), caches
             answers for 10 minutes and limits requests per visitor. app.js is unchanged.
 
+2026-12-18  Seasonal decoration (15 Dec - 6 Jan only): new gp-sneg.js + gp-sneg.css. Token logos
+            already in img/tokens/ (PLS, HEX, PLSX, INC, eHEX) fall like snowflakes on a canvas that
+            never blocks clicks, and a small Santa hat (own SVG drawing) sits on the header logo.
+            "Snow off" button bottom-left; the choice is kept in this browser. No falling logos
+            with prefers-reduced-motion. app.js is unchanged.
+
 Contact: info@stakescreener.com
