@@ -25,6 +25,10 @@
  * lost the Safe address. Candidates come from the PulseChain explorer (the owner's transactions) and the Safe
  * Transaction Service (Ethereum); each is confirmed on chain with getOwners. Keccak-256 below is only used for
  * the EIP-55 checksum that the Safe API requires.
+ *
+ * 1.3.0 (19 Dec 2026): SAFE token (SafeDAO airdrop) on Ethereum - shows each allocation of the loaded Safe (from Safe's
+ * own allocation files, checked on chain) and claims vested tokens with claimVestedTokens, to the Safe or straight to
+ * the connected owner wallet. Simulated first like every other action. SAFE balance added for Ethereum Safes.
  */
 (function () {
   'use strict';
@@ -36,6 +40,8 @@
   var HEX = '0x2b591e99afe9f32eaa6214f7b7629768c40eeb39';
   var HDRN = '0x3819f64f282bf135d62168c1e513280daf905e06';
   var COM = '0x5a9780bfe63f3ec57f01b087cd65bd656c9034a8';
+  var SAFE_TOK = { k: 'SAFE', a: '0x5afe3855358e112b5647b952709e6165e1c1eeee', dec: 18 };
+  function tokZa(ch) { return ch === 'eth' ? TOK.concat([SAFE_TOK]) : TOK; }
   var TOK = [
     { k: 'HEX', a: HEX, dec: 8 },
     { k: 'HDRN', a: HDRN, dec: 9 },
@@ -147,7 +153,8 @@
       { jsonrpc: '2.0', id: 5, method: 'eth_getBalance', params: [a, 'latest'] },
       klic(6, HEX, S.day), klic(7, HEX, S.globals), klic(8, HEX, S.count + pa(a))
     ];
-    TOK.forEach(function (t, i) { k.push(klic(9 + i, t.a, S.bal + pa(a))); });
+    var T = tokZa(ch);
+    T.forEach(function (t, i) { k.push(klic(9 + i, t.a, S.bal + pa(a))); });
     return rpc(ch, k).then(function (r) {
       var code = res(r[0]);
       if (!code || code === '0x') throw new Error('This address is not a contract on ' + CH[ch].name + '.');
@@ -160,7 +167,7 @@
       var d = {
         owners: owners, threshold: Number(w(th, 0)), nonce: Number(w(res(r[3]), 0)), version: ver,
         native: BigInt(res(r[5]) || '0x0'), dan: w(res(r[6]), 0), ddc: w(res(r[7]), 4), shareRate: w(res(r[7]), 2), nSt: Number(w(res(r[8]), 0)),
-        tok: TOK.map(function (t, i) { return w(res(r[9 + i]), 0); }), stakes: []
+        tok: T.map(function (t, i) { return w(res(r[9 + i]), 0); }), tokList: T, stakes: []
       };
       if (!d.nSt) return d;
       var k2 = [];
@@ -204,7 +211,7 @@
     var g = el('div', 'sm-grid');
     function kv(k, v, sub) { var x = el('div'); x.appendChild(el('div', 'sm-k', k)); var vv = el('div', 'sm-v', v); if (sub) vv.appendChild(el('small', null, ' ' + sub)); x.appendChild(vv); g.appendChild(x); }
     kv(c.sym, fmt(d.native, 18));
-    TOK.forEach(function (t, i) { kv(t.k, fmt(d.tok[i], t.dec)); });
+    d.tokList.forEach(function (t, i) { kv(t.k, fmt(d.tok[i], t.dec)); });
     kv('HEX stakes', String(d.nSt));
     kv('Signatures needed', d.threshold + ' of ' + d.owners.length);
     box.appendChild(g);
@@ -313,7 +320,7 @@
     box.appendChild(el('div', 'sm-lbl', 'Send from the Safe'));
     var row = el('div', 'sm-row');
     var sel = el('select', 'sm-in');
-    var opts = [{ k: c.sym, dec: 18, bal: d.native, a: null }].concat(TOK.map(function (t, i) { return { k: t.k, dec: t.dec, bal: d.tok[i], a: t.a }; }));
+    var opts = [{ k: c.sym, dec: 18, bal: d.native, a: null }].concat(d.tokList.map(function (t, i) { return { k: t.k, dec: t.dec, bal: d.tok[i], a: t.a }; }));
     opts.forEach(function (o, i) { var op = el('option', null, o.k + ' \u2014 ' + fmt(o.bal, o.dec)); op.value = i; sel.appendChild(op); });
     var to = el('input', 'sm-in'); to.placeholder = 'Recipient 0x\u2026'; to.spellcheck = false; if (st.acc) to.value = st.acc;
     var amt = el('input', 'sm-in sm-sm'); amt.placeholder = 'Amount'; amt.inputMode = 'decimal';
@@ -337,14 +344,14 @@
     return BigInt(p[0] || '0') * (10n ** BigInt(dec)) + BigInt(f || '0');
   }
 
-  function risi() { risiInfo(); risiStake(); risiStart(); risiSend(); }
+  function risi() { risiInfo(); risiStake(); risiStart(); risiSafeTok(); risiSend(); }
 
   function nalozi() {
     var a = $('sm-addr').value.trim();
     if (!jeNaslov(a)) { stat('Enter a Safe address (0x\u2026, 40 hex characters).', true); return; }
     st.safe = a; try { history.replaceState(null, '', '#' + a + (st.ch === 'eth' ? '&eth' : '')); } catch (e) {}
     stat('Reading the Safe on ' + CH[st.ch].name + '\u2026');
-    ['sm-info', 'sm-stakes', 'sm-start', 'sm-send'].forEach(function (id) { $(id).hidden = true; });
+    ['sm-info', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send'].forEach(function (id) { $(id).hidden = true; });
     var zap = st.zap = (st.zap || 0) + 1;   // 16 Dec 2026: ignore results of an older, overlapping load
     preberi().then(function (d) { if (zap !== st.zap) return; st.d = d; stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; stat(e.message || String(e), true); });
   }
@@ -545,6 +552,77 @@
     [].slice.call(document.querySelectorAll('.sm-ch')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === ch); });
     $('sm-addr').value = a; nalozi();
     try { $('sm-addr').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+  }
+
+  /* ---------- 1.3.0: SAFE token (SafeDAO) allocations, Ethereum only ---------- */
+  // Allocation files are Safe's own (the same ones Safe{Wallet}'s governance app reads); amounts and claims are
+  // then read from the vesting contracts on chain. Only the Safe itself (the vesting owner) can claim.
+  var SAFEDATA = 'https://safe-claiming-app-data.safe.global/allocations/1/';
+  var SV = { vest: '0x9fb0c41d', calc: '0xd7faa145', deadline: '0x8899f311', claim: '0x166bbd3b' };
+  var MAX128 = (1n << 128n) - 1n;
+  var IME_DOD = { user: 'User airdrop (2022)', user_v2: 'User airdrop 2 (SEP #5)', ecosystem: 'Ecosystem', investor: 'Investor', sap_boosted: 'Safe Activity Rewards', sap_unboosted: 'Safe Activity Rewards' };
+  function risiSafeTok() {
+    var box = $('sm-safetok');
+    if (st.ch !== 'eth') { box.hidden = true; box.textContent = ''; return; }
+    box.hidden = false; box.textContent = '';
+    box.appendChild(el('div', 'sm-lbl', 'SAFE tokens (SafeDAO airdrop) \u2014 Ethereum'));
+    var s1 = el('div', 'sm-stat', 'Reading allocations\u2026'); box.appendChild(s1);
+    var safe = st.safe, zap = st.zap;
+    jsonGet(SAFEDATA + checksum(safe) + '.json').catch(function (e) { if (/HTTP 40[34]/.test(e.message)) return []; throw e; }).then(function (al) {
+      if (!Array.isArray(al)) al = [];
+      al = al.filter(function (a) { return a && jeNaslov(a.contract) && /^0x[0-9a-fA-F]{64}$/.test(a.vestingId || ''); });
+      if (!al.length) return [];
+      var k = [];
+      al.forEach(function (a, j) { var id = a.vestingId.slice(2); k.push(klic(j * 3, a.contract, SV.vest + id)); k.push(klic(j * 3 + 1, a.contract, SV.calc + id)); k.push(klic(j * 3 + 2, a.contract, SV.deadline)); });
+      return rpc('eth', k).then(function (r) {
+        return al.map(function (a, j) {
+          var v = res(r[j * 3]), c = res(r[j * 3 + 1]), dl = Number(w(res(r[j * 3 + 2]), 0));
+          var redeemed = !!v && v.length >= 2 + 64 * 9 && !enako('0x' + v.slice(26, 66), ZERO);
+          var amount = redeemed ? w(v, 5) : BigInt(a.amount || 0), claimed = redeemed ? w(v, 6) : 0n;
+          var vested = redeemed && c ? w(c, 0) : 0n;
+          return { a: a, redeemed: redeemed, amount: amount, claimed: claimed, vested: vested, claimable: vested > claimed ? vested - claimed : 0n,
+            cancelled: redeemed && w(v, 8) === 1n, expired: !redeemed && dl * 1000 < Date.now(), deadline: dl };
+        });
+      });
+    }).then(function (list) {
+      if (zap !== st.zap || !enako(safe, st.safe) || st.ch !== 'eth') return;
+      risiSafeTokTab(box, s1, list);
+    }).catch(function (e) { s1.textContent = 'Could not read SAFE allocations: ' + (e.message || e); s1.className = 'sm-stat err'; });
+  }
+  function risiSafeTokTab(box, s1, list) {
+    if (!list.length) { s1.textContent = 'No SAFE allocation for this Safe.'; return; }
+    s1.textContent = '';
+    var ok = jazLastnik() && st.d.threshold === 1;
+    var H = ['Allocation', 'Total', 'Claimed', 'Claimable now', 'Status', 'Actions'];
+    var tw = el('div', 'sm-tw'), t = el('table', 'sm-t'), th = el('tr');
+    H.forEach(function (x) { th.appendChild(el('th', null, x)); });
+    var thead = el('thead'); thead.appendChild(th); t.appendChild(thead);
+    var tb = el('tbody');
+    list.forEach(function (x) {
+      var r = el('tr'), c1 = el('td');
+      c1.appendChild(el('b', null, IME_DOD[x.a.tag] || x.a.tag || 'Allocation'));
+      c1.appendChild(el('span', 'sm-sub', 'contract ' + kratko(x.a.contract)));
+      r.appendChild(c1);
+      r.appendChild(el('td', null, fmt(x.amount, 18, 2) + ' SAFE'));
+      r.appendChild(el('td', null, fmt(x.claimed, 18, 2)));
+      r.appendChild(el('td', null, x.claimable > 0n ? fmt(x.claimable, 18, 2) + ' SAFE' : '\u2014'));
+      var stt;
+      if (x.cancelled) stt = 'Cancelled';
+      else if (x.redeemed) stt = x.claimable > 0n ? (x.vested < x.amount ? 'Claimable (still vesting)' : 'Claimable') : (x.vested < x.amount ? 'Vesting' : 'Fully claimed');
+      else stt = x.expired ? 'Expired ' + new Date(x.deadline * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ' (never activated)' : 'Not activated yet \u2014 activate it in Safe{Wallet}';
+      r.appendChild(el('td', null, stt));
+      var c6 = el('td', 'sm-act'), acts = el('div', 'sm-acts');
+      if (x.redeemed && x.claimable > 0n && !x.cancelled) {
+        var id = x.a.vestingId.slice(2), kol = fmt(x.claimable, 18, 2);
+        acts.appendChild(gumb('Claim to the Safe', 'sm-btn-p', function () { izvedi(x.a.contract, 0n, SV.claim + id + pa(st.safe) + p64(MAX128), 'Claim ' + kol + ' SAFE to the Safe'); }, !ok));
+        acts.appendChild(gumb('Claim to my wallet', null, function () { if (!st.acc) { povezi(); return; } izvedi(x.a.contract, 0n, SV.claim + id + pa(st.acc) + p64(MAX128), 'Claim ' + kol + ' SAFE to ' + kratko(st.acc)); }, !ok));
+      }
+      c6.appendChild(acts); r.appendChild(c6);
+      H.forEach(function (l, i) { if (r.children[i]) r.children[i].setAttribute('data-l', l); });
+      tb.appendChild(r);
+    });
+    t.appendChild(tb); tw.appendChild(t); box.appendChild(tw);
+    box.appendChild(el('div', 'sm-stat', 'Allocations come from Safe\u2019s own allocation files (the same ones Safe{Wallet} uses) and are checked on chain. Claiming calls claimVestedTokens on the SafeDAO vesting contract from the Safe \u2014 only the Safe itself can claim. "Claim to my wallet" sends the SAFE straight to your connected wallet. "Expired": the allocation was never activated before its deadline and can no longer be claimed.'));
   }
 
   /* ---------- start ---------- */

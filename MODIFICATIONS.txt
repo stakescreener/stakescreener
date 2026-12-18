@@ -250,4 +250,9 @@ Change log of the additions
             Transaction Service (Ethereum); every result is confirmed on chain with getOwners. The owner
             address is sent to those two services only when Find is clicked (CSP and Privacy updated).
 
+2026-12-19  Safe Manager 1.3.0: SAFE token (SafeDAO airdrop) for Safes on Ethereum. Shows each allocation of the
+            loaded Safe (Safe's own allocation files, checked on chain: total, claimed, claimable, expired) and
+            claims vested SAFE with claimVestedTokens, to the Safe or straight to the connected owner wallet.
+            Simulated first. SAFE balance shown for Ethereum Safes. CSP and Privacy updated.
+
 Contact: info@stakescreener.com
