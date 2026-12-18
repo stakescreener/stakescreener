@@ -484,3 +484,7 @@ html,body{background:var(--gp-bg)}
 @media (max-width:600px){.gp-uvod{font-size:13.5px}}
 .gp-vir{margin-top:6px}
 .gp-vir a{color:#5ee0ff;text-decoration:none}
+/* 18 Dec 2026: one line above the stake cards pointing to tools that send transactions (Chronos, Safe Manager). */
+.gp-akcije{margin:0 20px 10px;font:13px/1.5 var(--wb-sans);color:#9a93b8}
+.gp-akcije a{color:#9db4ff;text-decoration:none;border-bottom:1px dashed #3a3470}
+.gp-akcije a:hover{color:#fff;border-bottom-color:#6420d6}

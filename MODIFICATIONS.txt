@@ -237,4 +237,12 @@ Change log of the additions
             with prefers-reduced-motion. app.js is unchanged.
             Same day: plain white snowflakes (drawn in code, no new files) now fall with the logos.
 
+2026-12-18  Stake cards: one line pointing to tools that send transactions - Chronos (chronosvault.finance,
+            a separate open-source site by another team, for regular wallets) and our Safe Manager (for
+            Staker app Safes). Short note about Chronos on info.html. StakeScreener itself stays read-only.
+
+2026-12-18  Safe Manager 1.1.0: "Start a HEX stake from the Safe" (HEX.stakeStart from the Safe's own HEX,
+            no approval needed). Shows the end date and an estimate of the T-shares and bonus (HEX bonus
+            formula; matched 6/6 real stakes). Simulated first like every other action.
+
 Contact: info@stakescreener.com

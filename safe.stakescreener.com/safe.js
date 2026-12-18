@@ -15,6 +15,11 @@
  * Early-end penalty = HEX _calcPayoutAndEarlyPenalty, verified 8/8 against real StakeEnd events
  * (payout and penalty equal to the heart, both branches). Late penalty: 1/700 of the return per day
  * after the 14-day grace period.
+ *
+ * 1.1.0 (18 Dec 2026): "Start a stake" - HEX.stakeStart(hearts, days) from the Safe's own HEX. No approval is
+ * needed (HEX burns the amount from the staker). Shares shown are an estimate from the current share rate
+ * and the HEX bonus formula (longer pays better up to 3,641 days, bigger pays better up to 150M HEX);
+ * the contract fixes the exact shares when the stake starts.
  */
 (function () {
   'use strict';
@@ -35,7 +40,7 @@
     exec: '0x6a761202', stakeEnd: '0x343009a2', transfer: '0xa9059cbb', mintNative: '0xf812b9a4',
     mintStart: '0x67350ffe', mintEnd: '0xe107625d', nonce: '0xaffed0e0', owners: '0xa0e67e2b',
     threshold: '0xe75235b8', version: '0xffa1ad74', day: '0x5c9302c9', globals: '0xc3124525',
-    count: '0x33060d90', list: '0x2607443b', range: '0x6a210a0e', bal: '0x70a08231'
+    count: '0x33060d90', stakeStart: '0x52a438b8', list: '0x2607443b', range: '0x6a210a0e', bal: '0x70a08231'
   };
   var ZAGON = Date.UTC(2019, 11, 3);
   var ZERO = '0x0000000000000000000000000000000000000000';
@@ -149,7 +154,7 @@
       try { var v = res(r[4]); var L = parseInt(v.slice(66, 130), 16); var h = v.slice(130, 130 + L * 2); for (var j = 0; j < h.length; j += 2) ver += String.fromCharCode(parseInt(h.substr(j, 2), 16)); } catch (e) { ver = '?'; }
       var d = {
         owners: owners, threshold: Number(w(th, 0)), nonce: Number(w(res(r[3]), 0)), version: ver,
-        native: BigInt(res(r[5]) || '0x0'), dan: w(res(r[6]), 0), ddc: w(res(r[7]), 4), nSt: Number(w(res(r[8]), 0)),
+        native: BigInt(res(r[5]) || '0x0'), dan: w(res(r[6]), 0), ddc: w(res(r[7]), 4), shareRate: w(res(r[7]), 2), nSt: Number(w(res(r[8]), 0)),
         tok: TOK.map(function (t, i) { return w(res(r[9 + i]), 0); }), stakes: []
       };
       if (!d.nSt) return d;
@@ -203,7 +208,7 @@
     box.appendChild(o);
     var msg;
     if (d.threshold !== 1) msg = el('div', 'sm-warn', 'This Safe needs ' + d.threshold + ' signatures. This page shows it read-only; use Safe{Wallet} to collect the signatures.');
-    else if (!st.acc) msg = el('div', 'sm-warn', 'Connect a wallet that is one of the owners above to end stakes, mint or send.');
+    else if (!st.acc) msg = el('div', 'sm-warn', 'Connect a wallet that is one of the owners above to start or end stakes, mint or send.');
     else if (!jazLastnik()) msg = el('div', 'sm-warn', 'The connected wallet ' + kratko(st.acc) + ' is not an owner of this Safe on ' + c.name + '. Switch to an owner account in your wallet.');
     else if (st.walletCh !== c.hex) msg = el('div', 'sm-warn', 'Your wallet is on another network. Actions will ask it to switch to ' + c.name + '.');
     else msg = el('div', 'sm-ok', 'Connected as owner ' + kratko(st.acc) + ' \u2014 each action is one transaction confirmed in your wallet.');
@@ -258,6 +263,46 @@
     box.appendChild(row); celica.appendChild(box);
   }
 
+  function risiStart() {
+    var d = st.d, box = $('sm-start'); box.hidden = false; box.textContent = '';
+    var bal = d.tok[0];
+    box.appendChild(el('div', 'sm-lbl', 'Start a HEX stake from the Safe'));
+    var row = el('div', 'sm-row');
+    var amt = el('input', 'sm-in sm-sm'); amt.placeholder = 'HEX amount'; amt.inputMode = 'decimal';
+    var max = gumb('Max', null, function () { amt.value = (Number(bal) / 1e8).toString(); prikazi(); });
+    var dni = el('input', 'sm-in sm-sm'); dni.placeholder = 'Days (1-5555)'; dni.inputMode = 'numeric';
+    var info = el('div', 'sm-stat');
+    var ok = jazLastnik() && d.threshold === 1;
+    function preveri() {
+      var h = vNajmanjse(amt.value, 8), t = String(dni.value).trim(), n = Number(t);
+      if (h == null || h <= 0n) return { e: 'Enter a HEX amount.' };
+      if (h > bal) return { e: 'Amount is larger than the HEX in the Safe (' + fmt(bal, 8) + ').' };
+      if (!/^\d+$/.test(t) || n < 1 || n > 5555) return { e: 'Days must be a whole number from 1 to 5555.' };
+      return { h: h, n: n };
+    }
+    function prikazi() {
+      var v = preveri(); info.textContent = '';
+      if (v.e) { if (amt.value || dni.value) info.textContent = v.e; return; }
+      // HEX _stakeStartBonusHearts: LPB = 1820, max 3640 extra days; BPB = 1.5e17 hearts, capped at 150M HEX
+      var ld = BigInt(Math.min(v.n - 1, 3640)), cap = v.h < 15000000000000000n ? v.h : 15000000000000000n;
+      var bonus = v.h * ld / 1820n + v.h * cap / 150000000000000000n;
+      var shares = d.shareRate > 0n ? (v.h + bonus) * 100000n / d.shareRate : 0n;
+      var konec = d.dan + 1n + BigInt(v.n);
+      info.appendChild(document.createTextNode('Locks ' + fmt(v.h, 8) + ' HEX for ' + v.n + ' days, until about ' + datum(konec) + '. About '));
+      info.appendChild(el('b', null, (Number(shares) / 1e12).toFixed(4) + ' T-shares'));
+      info.appendChild(document.createTextNode(' (bonus ' + (Number(bonus * 10000n / v.h) / 100).toFixed(2) + ' %). Ending it before that date costs a penalty. ' +
+        (v.n >= 180 ? 'With 180+ days it can also mint a Communis start bonus.' : 'A Communis start bonus needs 180 days or more.')));
+    }
+    amt.addEventListener('input', prikazi); dni.addEventListener('input', prikazi);
+    var go = gumb('Start stake', 'sm-btn-p', function () {
+      var v = preveri(); if (v.e) { stat(v.e, true); return; }
+      izvedi(HEX, 0n, S.stakeStart + p64(v.h) + p64(v.n), 'Start stake: ' + fmt(v.h, 8) + ' HEX for ' + v.n + ' days');
+    }, !ok || !(bal > 0n));
+    row.appendChild(amt); row.appendChild(max); row.appendChild(dni); row.appendChild(go);
+    box.appendChild(row); box.appendChild(info);
+    box.appendChild(el('div', 'sm-stat', 'Uses the HEX already in the Safe; no token approval is needed. The new stake belongs to the Safe, so you end it here later. The transaction is simulated first and sent only after you confirm it in your wallet.'));
+  }
+
   function risiSend() {
     var d = st.d, c = CH[st.ch], box = $('sm-send'); box.hidden = false; box.textContent = '';
     box.appendChild(el('div', 'sm-lbl', 'Send from the Safe'));
@@ -287,14 +332,14 @@
     return BigInt(p[0] || '0') * (10n ** BigInt(dec)) + BigInt(f || '0');
   }
 
-  function risi() { risiInfo(); risiStake(); risiSend(); }
+  function risi() { risiInfo(); risiStake(); risiStart(); risiSend(); }
 
   function nalozi() {
     var a = $('sm-addr').value.trim();
     if (!jeNaslov(a)) { stat('Enter a Safe address (0x\u2026, 40 hex characters).', true); return; }
     st.safe = a; try { history.replaceState(null, '', '#' + a + (st.ch === 'eth' ? '&eth' : '')); } catch (e) {}
     stat('Reading the Safe on ' + CH[st.ch].name + '\u2026');
-    ['sm-info', 'sm-stakes', 'sm-send'].forEach(function (id) { $(id).hidden = true; });
+    ['sm-info', 'sm-stakes', 'sm-start', 'sm-send'].forEach(function (id) { $(id).hidden = true; });
     var zap = st.zap = (st.zap || 0) + 1;   // 16 Dec 2026: ignore results of an older, overlapping load
     preberi().then(function (d) { if (zap !== st.zap) return; st.d = d; stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; stat(e.message || String(e), true); });
   }
