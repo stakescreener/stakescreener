@@ -20,6 +20,11 @@
  * needed (HEX burns the amount from the staker). Shares shown are an estimate from the current share rate
  * and the HEX bonus formula (longer pays better up to 3,641 days, bigger pays better up to 150M HEX);
  * the contract fixes the exact shares when the stake starts.
+ *
+ * 1.2.0 (18 Dec 2026): "Find Safes by owner" - read-only lookup of Safes that have a given owner, for people who
+ * lost the Safe address. Candidates come from the PulseChain explorer (the owner's transactions) and the Safe
+ * Transaction Service (Ethereum); each is confirmed on chain with getOwners. Keccak-256 below is only used for
+ * the EIP-55 checksum that the Safe API requires.
  */
 (function () {
   'use strict';
@@ -361,6 +366,7 @@
   function osveziAcc() {
     $('sm-acc').textContent = st.acc ? kratko(st.acc) + ' \u00b7 ' + (st.walletCh === '0x171' ? 'PulseChain' : st.walletCh === '0x1' ? 'Ethereum' : 'chain ' + parseInt(st.walletCh, 16)) : '';
     $('sm-connect').textContent = st.acc ? 'Connected' : 'Connect wallet';
+    if (st.acc && $('sm-fown') && !$('sm-fown').value) $('sm-fown').value = st.acc;
   }
   function zamenjajVerigo() {
     var c = CH[st.ch];
@@ -410,6 +416,137 @@
     });
   }
 
+  /* ---------- EIP-55 checksum (needs Keccak-256; small self-contained implementation) ---------- */
+  var KRC = ['0x1', '0x8082', '0x800000000000808a', '0x8000000080008000', '0x808b', '0x80000001', '0x8000000080008081', '0x8000000000008009', '0x8a', '0x88', '0x80008009', '0x8000000a', '0x8000808b', '0x800000000000008b', '0x8000000000008089', '0x8000000000008003', '0x8000000000008002', '0x8000000000000080', '0x800a', '0x800000008000000a', '0x8000000080008081', '0x8000000000008080', '0x80000001', '0x8000000080008008'].map(BigInt);
+  var KROT = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
+  var M64 = (1n << 64n) - 1n;
+  function rol(v, n) { return n ? ((v << BigInt(n)) | (v >> BigInt(64 - n))) & M64 : v; }
+  function keccak256(bytes) {
+    var s = []; for (var i = 0; i < 25; i++) s.push(0n);
+    var rate = 136, p = bytes.slice(); p.push(1); while (p.length % rate) p.push(0); p[p.length - 1] |= 0x80;
+    for (var off = 0; off < p.length; off += rate) {
+      for (i = 0; i < rate / 8; i++) { var v = 0n; for (var b = 7; b >= 0; b--) v = (v << 8n) | BigInt(p[off + i * 8 + b]); s[i] ^= v; }
+      for (var r = 0; r < 24; r++) {
+        var C = [], D = [], x, y, B = [];
+        for (x = 0; x < 5; x++) C[x] = s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20];
+        for (x = 0; x < 5; x++) D[x] = C[(x + 4) % 5] ^ rol(C[(x + 1) % 5], 1);
+        for (i = 0; i < 25; i++) s[i] ^= D[i % 5];
+        for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) B[y + 5 * ((2 * x + 3 * y) % 5)] = rol(s[x + 5 * y], KROT[x + 5 * y]);
+        for (i = 0; i < 25; i++) { x = i % 5; y = (i - x) / 5; s[i] = B[i] ^ ((~B[(x + 1) % 5 + 5 * y] & M64) & B[(x + 2) % 5 + 5 * y]); }
+        s[0] ^= KRC[r];
+      }
+    }
+    var out = ''; for (i = 0; i < 4; i++) for (b = 0; b < 8; b++) out += Number((s[i] >> BigInt(8 * b)) & 0xffn).toString(16).padStart(2, '0');
+    return out;
+  }
+  function checksum(a) {
+    var lo = a.slice(2).toLowerCase(), h = keccak256(lo.split('').map(function (ch) { return ch.charCodeAt(0); })), o = '0x';
+    for (var i = 0; i < 40; i++) o += parseInt(h[i], 16) >= 8 ? lo[i].toUpperCase() : lo[i];
+    return o;
+  }
+
+  /* ---------- 1.2.0: find Safes by owner (read-only) ---------- */
+  // PulseChain: the owner's own transactions (block explorer API) give candidate addresses; Ethereum: the
+  // Safe Transaction Service lists Safes by owner. Every candidate is then checked on both chains with
+  // getOwners/getThreshold over RPC, so a list is only shown if the chain itself confirms the owner.
+  var ISCI = { pls: ['https://scan.pulsefusion.io/api', 'https://api.scan.pulsechain.com/api'], eth: 'https://api.safe.global/tx-service/eth/api/v1/owners/' };
+  function jsonGet(u) {
+    var ac = new AbortController(), t = setTimeout(function () { ac.abort(); }, 30000);
+    return fetch(u, { signal: ac.signal, cache: 'no-store' }).then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function kandPls(owner) {
+    var i = 0;
+    function poskus() {
+      if (i >= ISCI.pls.length) return Promise.reject(new Error('explorer not reachable'));
+      return jsonGet(ISCI.pls[i++] + '?module=account&action=txlist&sort=asc&address=' + owner).then(function (j) {
+        if (!j || !Array.isArray(j.result)) throw new Error('bad answer');
+        var set = {}; j.result.forEach(function (t) { if (t && t.to && enako(t.from, owner)) set[t.to.toLowerCase()] = 1; });
+        return Object.keys(set);
+      }).catch(poskus);
+    }
+    return poskus();
+  }
+  function kandEth(owner) {
+    return jsonGet(ISCI.eth + checksum(owner) + '/safes/').then(function (j) { return (j && j.safes || []).map(function (a) { return String(a).toLowerCase(); }); });
+  }
+  function preveriKand(ch, owner, list) {
+    var out = [], kos = [];
+    for (var i = 0; i < list.length; i += 40) kos.push(list.slice(i, i + 40));
+    return kos.reduce(function (pr, part) {
+      return pr.then(function () {
+        var k = []; part.forEach(function (a, j) { k.push(klic(j * 2, a, S.owners)); k.push(klic(j * 2 + 1, a, S.threshold)); });
+        return rpc(ch, k).then(function (r) {
+          part.forEach(function (a, j) {
+            var ow = res(r[j * 2]), th = res(r[j * 2 + 1]);
+            if (!ow || ow.length < 130 || !th || th.length < 66) return;
+            var n = Number(w(ow, 1)); if (!(n > 0 && n < 50) || ow.length < 2 + 64 * (2 + n)) return;
+            var owners = []; for (var q = 0; q < n; q++) owners.push('0x' + ow.slice(2 + 64 * (2 + q) + 24, 2 + 64 * (3 + q)));
+            if (!owners.some(function (o) { return enako(o, owner); })) return;
+            out.push({ ch: ch, a: a, owners: owners, th: Number(w(th, 0)) });
+          });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      if (!out.length) return out;
+      var k = [];
+      out.forEach(function (s, j) { k.push({ jsonrpc: '2.0', id: j * 3, method: 'eth_getBalance', params: [s.a, 'latest'] }); k.push(klic(j * 3 + 1, HEX, S.count + pa(s.a))); k.push(klic(j * 3 + 2, HEX, S.bal + pa(s.a))); });
+      return rpc(ch, k).then(function (r) { out.forEach(function (s, j) { s.nat = BigInt(res(r[j * 3]) || '0x0'); s.st = Number(w(res(r[j * 3 + 1]), 0)); s.hex = w(res(r[j * 3 + 2]), 0); }); return out; });
+    });
+  }
+  function fstat(t, err) { var s = $('sm-fstat'); s.textContent = t || ''; s.className = 'sm-stat' + (err ? ' err' : ''); }
+  function najdi() {
+    var owner = $('sm-fown').value.trim(), box = $('sm-fres');
+    if (!jeNaslov(owner)) { fstat('Enter an owner address (0x\u2026, 40 hex characters).', true); return; }
+    if (st.isce) return;
+    st.isce = true; box.textContent = ''; fstat('Searching PulseChain and Ethereum\u2026');
+    var opombe = [];
+    var pP = kandPls(owner).catch(function (e) { opombe.push('PulseChain explorer: ' + e.message); return []; });
+    var pE = kandEth(owner).catch(function (e) { opombe.push('Safe API (Ethereum): ' + e.message); return []; });
+    Promise.all([pP, pE]).then(function (r) {
+      var vsi = {}; r[0].concat(r[1]).forEach(function (a) { if (jeNaslov(a)) vsi[a] = 1; });
+      var list = Object.keys(vsi);
+      fstat('Checking ' + list.length + ' candidate address' + (list.length === 1 ? '' : 'es') + ' on both chains\u2026');
+      return Promise.all([
+        preveriKand('pls', owner, list).catch(function (e) { opombe.push('PulseChain RPC: ' + e.message); return []; }),
+        preveriKand('eth', owner, list).catch(function (e) { opombe.push('Ethereum RPC: ' + e.message); return []; })
+      ]);
+    }).then(function (r) { risiNajdene(r[0].concat(r[1]), owner, opombe); })
+      .catch(function (e) { fstat(e.message || String(e), true); })
+      .then(function () { st.isce = false; });
+  }
+  function risiNajdene(list, owner, opombe) {
+    var box = $('sm-fres'); box.textContent = '';
+    list.sort(function (a, b) { return (b.st - a.st) || (a.ch === b.ch ? 0 : a.ch === 'pls' ? -1 : 1); });
+    var meja = 'PulseChain: found from the owner\u2019s own transactions, so a Safe this owner never sent a transaction to is not listed. Ethereum: from the Safe Transaction Service. Every result is confirmed on chain (getOwners).';
+    if (!list.length) { fstat('No Safes found where ' + kratko(owner) + ' is an owner.' + (opombe.length ? ' (' + opombe.join('; ') + ')' : ''), !!opombe.length); box.appendChild(el('div', 'sm-stat', meja)); return; }
+    fstat(list.length + ' Safe' + (list.length === 1 ? '' : 's') + ' with ' + kratko(owner) + ' as owner.' + (opombe.length ? ' Partly incomplete: ' + opombe.join('; ') + '.' : ''), !!opombe.length);
+    var tw = el('div', 'sm-tw'), t = el('table', 'sm-t'), th = el('tr');
+    ['Safe', 'Chain', 'Signatures', 'HEX stakes', 'Balance', 'Other owners', ''].forEach(function (x) { th.appendChild(el('th', null, x)); });
+    var thead = el('thead'); thead.appendChild(th); t.appendChild(thead);
+    var tb = el('tbody');
+    list.forEach(function (s) {
+      var c = CH[s.ch], r = el('tr');
+      var c1 = el('td'); var b = el('b', null, kratko(s.a)); b.title = s.a; c1.appendChild(b); r.appendChild(c1);
+      r.appendChild(el('td', null, c.name));
+      r.appendChild(el('td', null, s.th + ' of ' + s.owners.length));
+      r.appendChild(el('td', null, String(s.st)));
+      var c5 = el('td', null, fmt(s.nat, 18) + ' ' + c.sym); if (s.hex > 0n) c5.appendChild(el('span', 'sm-sub', fmt(s.hex, 8) + ' HEX')); r.appendChild(c5);
+      var drugi = s.owners.filter(function (o) { return !enako(o, owner); });
+      var c6 = el('td'); drugi.forEach(function (o) { c6.appendChild(el('span', 'sm-sub', o)); }); if (!drugi.length) c6.textContent = '\u2014'; r.appendChild(c6);
+      var c7 = el('td', 'sm-act'); c7.appendChild(gumb('Open', 'sm-btn-p', function () { odpri(s.a, s.ch); })); r.appendChild(c7);
+      ['Safe', 'Chain', 'Signatures', 'HEX stakes', 'Balance', 'Other owners', ''].forEach(function (l, i) { if (r.children[i] && l) r.children[i].setAttribute('data-l', l); });
+      tb.appendChild(r);
+    });
+    t.appendChild(tb); tw.appendChild(t); box.appendChild(tw);
+    box.appendChild(el('div', 'sm-stat', meja + ' With 1 signature needed, every owner listed can act alone: make sure you know all of them.'));
+  }
+  function odpri(a, ch) {
+    st.ch = ch;
+    [].slice.call(document.querySelectorAll('.sm-ch')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === ch); });
+    $('sm-addr').value = a; nalozi();
+    try { $('sm-addr').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+  }
+
   /* ---------- start ---------- */
   function zacni() {
     [].slice.call(document.querySelectorAll('.sm-ch')).forEach(function (b) {
@@ -422,6 +559,9 @@
     $('sm-load').addEventListener('click', nalozi);
     $('sm-addr').addEventListener('keydown', function (e) { if (e.key === 'Enter') nalozi(); });
     $('sm-connect').addEventListener('click', povezi);
+    $('sm-fgo').addEventListener('click', najdi);
+    $('sm-fown').addEventListener('keydown', function (e) { if (e.key === 'Enter') najdi(); });
+    $('sm-fme').addEventListener('click', function () { if (st.acc) { $('sm-fown').value = st.acc; najdi(); } else { fstat('Connect your wallet first (top right), or paste the owner address.', true); } });
     if (KOT_DATOTEKA) stat(NAVODILO_DAT, true);
     if (eth() && eth().on) {
       eth().on('accountsChanged', function (a) { st.acc = a && a[0] || null; osveziAcc(); if (st.d) risi(); });

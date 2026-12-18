@@ -37,6 +37,16 @@
     <div id="sm-stat" class="sm-stat"></div>
   </section>
 
+  <section id="sm-find" class="sm-card">
+    <div class="sm-lbl">Lost the Safe address? Find Safes by owner</div>
+    <div class="sm-row">
+      <input id="sm-fown" class="sm-in" type="text" spellcheck="false" autocomplete="off" placeholder="Owner address 0x… (a wallet that signs for the Safe)">
+      <button id="sm-fme" class="sm-btn sm-btn-s" type="button">Use connected wallet</button>
+      <button id="sm-fgo" class="sm-btn sm-btn-p" type="button">Find</button>
+    </div>
+    <div id="sm-fstat" class="sm-stat">Read-only. Looks up Safes on PulseChain and Ethereum where this address is an owner. No wallet connection needed.</div>
+    <div id="sm-fres"></div>
+  </section>
   <section id="sm-info" class="sm-card" hidden></section>
   <section id="sm-stakes" class="sm-card" hidden></section>
   <section id="sm-start" class="sm-card" hidden></section>
@@ -67,11 +77,12 @@
     <ul>
       <li>No accounts, no cookies, no analytics, and nothing is stored in your browser. The Safe address stays in the page address (after #), which is never sent to our server.</li>
       <li>To read the Safe, your browser contacts public RPC nodes directly (PublicNode, PulseChain, dRPC). They see your IP address and the addresses you look up, under their own privacy policies.</li>
+      <li>&ldquo;Find Safes by owner&rdquo; sends the owner address, only when you click Find, to the PulseChain block explorer API (FusionScan, or scan.pulsechain.com as a fallback) and to the Safe Transaction Service (api.safe.global) for Ethereum.</li>
       <li>Your wallet address becomes visible to this page only after you click &ldquo;Connect wallet&rdquo;. You can disconnect the site in your wallet at any time.</li>
     </ul>
   </section>
 </main>
 <footer class="sm-foot"><a href="https://stakescreener.com/">← StakeScreener</a> · <a href="#disclaimer">Disclaimer</a> · <a href="https://stakescreener.com/info.html#verify">Verify</a></footer>
-<script src="./safe.js?v=20261218b"></script>
+<script src="./safe.js?v=20261218c"></script>
 </body>
 </html>

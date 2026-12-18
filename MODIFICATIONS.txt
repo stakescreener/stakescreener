@@ -245,4 +245,9 @@ Change log of the additions
             no approval needed). Shows the end date and an estimate of the T-shares and bonus (HEX bonus
             formula; matched 6/6 real stakes). Simulated first like every other action.
 
+2026-12-18  Safe Manager 1.2.0: "Find Safes by owner" for people who lost their Safe address. Read-only:
+            candidates come from the owner's own transactions (PulseChain explorer API) and from the Safe
+            Transaction Service (Ethereum); every result is confirmed on chain with getOwners. The owner
+            address is sent to those two services only when Find is clicked (CSP and Privacy updated).
+
 Contact: info@stakescreener.com
