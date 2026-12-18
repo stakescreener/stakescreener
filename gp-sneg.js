@@ -1,6 +1,7 @@
 /*
  * gp-sneg.js - StakeScreener seasonal decoration (modification, not part of HEX Stake Analyzer).
- * - Falling "snowflakes" made of the token logos already shipped in img/tokens/ (PLS, HEX, PLSX, INC, eHEX).
+ * - Falling "snowflakes" made of the token logos already shipped in img/tokens/ (PLS, HEX, PLSX, INC, eHEX),
+ *   mixed with plain white snowflakes drawn in code.
  * - A small Santa hat (own SVG drawing) on the header logo.
  * Active only from 15 Dec to 6 Jan (visitor's local date). URL ?snow=1 forces it on, ?snow=0 off.
  * Visitors can switch the snow off; the choice is kept in localStorage (key "stakescreener_snow").
@@ -43,6 +44,24 @@
   var LOGOS = ['pls.png', 'phex.png', 'plsx.png', 'inc.png', 'ehex.png'];
   var imgs = [], cv, cx, flakes = [], W = 0, H = 0, dpr = 1, raf = 0, last = 0, on = false;
 
+  // White six-armed snowflake drawn once on a small canvas (no extra files).
+  function crystal(v) {
+    var c = document.createElement('canvas'), n = 64; c.width = c.height = n;
+    var g = c.getContext('2d'), h = n / 2;
+    g.translate(h, h); g.strokeStyle = '#eef3ff'; g.lineCap = 'round';
+    g.shadowColor = 'rgba(160,190,255,.9)'; g.shadowBlur = 4;
+    for (var a = 0; a < 6; a++) {
+      g.save(); g.rotate(a * Math.PI / 3);
+      g.lineWidth = 3.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -26); g.stroke();
+      g.lineWidth = 2.4; g.beginPath();
+      if (v === 0) { g.moveTo(0, -12); g.lineTo(-7, -19); g.moveTo(0, -12); g.lineTo(7, -19); g.moveTo(0, -19); g.lineTo(-5, -24); g.moveTo(0, -19); g.lineTo(5, -24); }
+      else { g.moveTo(0, -15); g.lineTo(-9, -20); g.moveTo(0, -15); g.lineTo(9, -20); }
+      g.stroke(); g.restore();
+    }
+    g.fillStyle = '#eef3ff'; g.beginPath(); g.arc(0, 0, 3.5, 0, 6.283); g.fill();
+    return c;
+  }
+
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function count() { var n = Math.round(W * H / 60000); return Math.max(8, Math.min(W < 700 ? 14 : 30, n)); }
   function flake(top) {
@@ -73,7 +92,7 @@
       f.y += f.v * dt; f.ph += f.sf * dt; f.r += f.vr * dt;
       if (f.y - f.s > H) { flakes[k] = flake(true); flakes[k].y = -flakes[k].s; continue; }
       var im = imgs[f.i];
-      if (!im.complete || !im.naturalWidth) continue;
+      if (im.tagName === 'IMG' && (!im.complete || !im.naturalWidth)) continue;
       cx.save();
       cx.globalAlpha = f.a;
       cx.translate(f.x + Math.sin(f.ph) * f.sw, f.y);
@@ -97,6 +116,7 @@
     addHat();
     if (reduce) return;
     for (var k = 0; k < LOGOS.length; k++) { var im = new Image(); im.src = './img/tokens/' + LOGOS[k]; imgs.push(im); }
+    imgs.push(crystal(0), crystal(1), crystal(0), crystal(1));
     cv = document.createElement('canvas');
     cv.className = 'gp-sneg'; cv.setAttribute('aria-hidden', 'true');
     document.body.appendChild(cv);

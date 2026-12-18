@@ -235,5 +235,6 @@ Change log of the additions
             never blocks clicks, and a small Santa hat (own SVG drawing) sits on the header logo.
             "Snow off" button bottom-left; the choice is kept in this browser. No falling logos
             with prefers-reduced-motion. app.js is unchanged.
+            Same day: plain white snowflakes (drawn in code, no new files) now fall with the logos.
 
 Contact: info@stakescreener.com
