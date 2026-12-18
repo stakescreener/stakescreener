@@ -255,4 +255,9 @@ Change log of the additions
             claims vested SAFE with claimVestedTokens, to the Safe or straight to the connected owner wallet.
             Simulated first. SAFE balance shown for Ethereum Safes. CSP and Privacy updated.
 
+2026-12-19  Safe Manager 1.4.0: owners and signatures - add, replace or remove an owner and change the
+            signatures needed (Safe's own addOwnerWithThreshold, swapOwner, removeOwner, changeThreshold).
+            Before/after preview; the connected owner cannot be removed or replaced here (no self lock-out);
+            more than 1 signature needs an extra confirmation. Simulated first like every other action.
+
 Contact: info@stakescreener.com

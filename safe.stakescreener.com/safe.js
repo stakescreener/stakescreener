@@ -29,6 +29,10 @@
  * 1.3.0 (19 Dec 2026): SAFE token (SafeDAO airdrop) on Ethereum - shows each allocation of the loaded Safe (from Safe's
  * own allocation files, checked on chain) and claims vested tokens with claimVestedTokens, to the Safe or straight to
  * the connected owner wallet. Simulated first like every other action. SAFE balance added for Ethereum Safes.
+ *
+ * 1.4.0 (19 Dec 2026): owners and threshold - add, replace or remove an owner and change the signatures needed
+ * (Safe OwnerManager: addOwnerWithThreshold, swapOwner, removeOwner, changeThreshold, executed by the Safe on itself).
+ * Before/after preview; the connected owner can't be removed or replaced here; threshold > 1 needs an extra confirmation.
  */
 (function () {
   'use strict';
@@ -344,14 +348,14 @@
     return BigInt(p[0] || '0') * (10n ** BigInt(dec)) + BigInt(f || '0');
   }
 
-  function risi() { risiInfo(); risiStake(); risiStart(); risiSafeTok(); risiSend(); }
+  function risi() { risiInfo(); risiStake(); risiStart(); risiSafeTok(); risiSend(); risiOwners(); }
 
   function nalozi() {
     var a = $('sm-addr').value.trim();
     if (!jeNaslov(a)) { stat('Enter a Safe address (0x\u2026, 40 hex characters).', true); return; }
     st.safe = a; try { history.replaceState(null, '', '#' + a + (st.ch === 'eth' ? '&eth' : '')); } catch (e) {}
     stat('Reading the Safe on ' + CH[st.ch].name + '\u2026');
-    ['sm-info', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send'].forEach(function (id) { $(id).hidden = true; });
+    ['sm-info', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });
     var zap = st.zap = (st.zap || 0) + 1;   // 16 Dec 2026: ignore results of an older, overlapping load
     preberi().then(function (d) { if (zap !== st.zap) return; st.d = d; stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; stat(e.message || String(e), true); });
   }
@@ -623,6 +627,82 @@
     });
     t.appendChild(tb); tw.appendChild(t); box.appendChild(tw);
     box.appendChild(el('div', 'sm-stat', 'Allocations come from Safe\u2019s own allocation files (the same ones Safe{Wallet} uses) and are checked on chain. Claiming calls claimVestedTokens on the SafeDAO vesting contract from the Safe \u2014 only the Safe itself can claim. "Claim to my wallet" sends the SAFE straight to your connected wallet. "Expired": the allocation was never activated before its deadline and can no longer be claimed.'));
+  }
+
+  /* ---------- 1.4.0: owners and threshold (Safe OwnerManager, called by the Safe on itself) ---------- */
+  // prevOwner comes from the linked list order returned by getOwners (first owner -> SENTINEL 0x..01).
+  // Guards: the connected owner can never be removed or swapped out here (no self lock-out), the last owner
+  // can't be removed, threshold must stay within 1..owners, and a threshold above 1 needs an extra confirmation
+  // because this page only executes for threshold-1 Safes.
+  var SO = { add: '0x0d582f13', remove: '0xf8dc5dd9', swap: '0xe318b52b', thr: '0x694e80c3' };
+  var SENTINEL = '0x0000000000000000000000000000000000000001';
+  function risiOwners() {
+    var d = st.d, c = CH[st.ch], box = $('sm-owners'); box.hidden = false; box.textContent = '';
+    var ok = jazLastnik() && d.threshold === 1;
+    box.appendChild(el('div', 'sm-lbl', 'Owners and signatures \u2014 ' + c.name));
+    var row = el('div', 'sm-row');
+    var akc = el('select', 'sm-in');
+    [['add', 'Add an owner'], ['swap', 'Replace an owner'], ['remove', 'Remove an owner'], ['thr', 'Change signatures needed']].forEach(function (x) { var o = el('option', null, x[1]); o.value = x[0]; akc.appendChild(o); });
+    var nov = el('input', 'sm-in'); nov.placeholder = 'New owner address 0x\u2026'; nov.spellcheck = false;
+    var star = el('select', 'sm-in');
+    d.owners.forEach(function (o) { var op = el('option', null, kratko(o) + (enako(o, st.acc) ? ' (connected)' : '')); op.value = o; star.appendChild(op); });
+    var prag = el('input', 'sm-in sm-sm'); prag.inputMode = 'numeric'; prag.placeholder = 'Signatures needed'; prag.value = String(d.threshold);
+    row.appendChild(akc); row.appendChild(star); row.appendChild(nov); row.appendChild(prag);
+    box.appendChild(row);
+    var pred = el('div', 'sm-stat'); box.appendChild(pred);
+    var potrdi = el('label', 'sm-stat'); var chk = el('input'); chk.type = 'checkbox'; potrdi.appendChild(chk);
+    potrdi.appendChild(document.createTextNode(' I understand: with more than 1 signature needed, this page will only show this Safe; signing then needs Safe{Wallet} and the other owners.'));
+    potrdi.hidden = true; box.appendChild(potrdi);
+    var opozorilo = el('div', 'sm-warn'); opozorilo.hidden = true; box.appendChild(opozorilo);
+    var go = gumb('Review and send', 'sm-btn-p', poslji, true);
+    var vrsta2 = el('div', 'sm-acts'); vrsta2.style.marginTop = '10px'; vrsta2.appendChild(go); box.appendChild(vrsta2);
+    box.appendChild(el('div', 'sm-stat', 'Changes apply only on ' + c.name + '. The same Safe address on the other chain keeps its own owners. You cannot remove or replace the wallet you are connected with here: add the new owner first, connect with it, then remove the old one. Simulated first, then confirmed in your wallet.'));
+    var kodaPomnilnik = {};
+    function plan() {
+      var a = akc.value, N = d.owners.length, T = Number(String(prag.value).trim());
+      nov.hidden = !(a === 'add' || a === 'swap'); star.hidden = !(a === 'remove' || a === 'swap'); prag.hidden = a === 'swap';
+      if (a === 'swap') T = d.threshold;
+      var ow = d.owners.slice(), n = nov.value.trim(), s = star.value, e = null, data = null, opis = '';
+      var idx = ow.findIndex(function (o) { return enako(o, s); }), prev = idx > 0 ? ow[idx - 1] : SENTINEL;
+      if (!/^\d+$/.test(String(T)) ) e = 'Signatures needed must be a whole number.';
+      if (!e && (a === 'add' || a === 'swap')) {
+        if (!jeNaslov(n)) e = 'Enter the new owner address (0x\u2026, 40 hex characters).';
+        else if (enako(n, ZERO) || enako(n, SENTINEL) || enako(n, st.safe)) e = 'This address cannot be an owner.';
+        else if (ow.some(function (o) { return enako(o, n); })) e = 'This address is already an owner.';
+      }
+      if (!e && (a === 'remove' || a === 'swap') && enako(s, st.acc)) e = 'You are connected with this owner. Connect with another owner to remove or replace it.';
+      if (!e && a === 'remove' && N < 2) e = 'The last owner cannot be removed.';
+      if (!e) {
+        if (a === 'add') { ow.push(n); if (T < 1 || T > ow.length) e = 'Signatures needed must be from 1 to ' + ow.length + '.'; else { data = SO.add + pa(n) + p64(T); opis = 'Add owner ' + kratko(n) + ', ' + T + ' of ' + ow.length; } }
+        else if (a === 'remove') { ow.splice(idx, 1); if (T < 1 || T > ow.length) e = 'Signatures needed must be from 1 to ' + ow.length + '.'; else { data = SO.remove + pa(prev) + pa(s) + p64(T); opis = 'Remove owner ' + kratko(s) + ', ' + T + ' of ' + ow.length; } }
+        else if (a === 'swap') { ow[idx] = n; data = SO.swap + pa(prev) + pa(s) + pa(n); opis = 'Replace owner ' + kratko(s) + ' with ' + kratko(n); }
+        else { if (T < 1 || T > N) e = 'Signatures needed must be from 1 to ' + N + '.'; else if (T === d.threshold) e = 'That is the current value.'; else { data = SO.thr + p64(T); opis = 'Change signatures needed to ' + T + ' of ' + N; } }
+      }
+      return { e: e, data: data, opis: opis, ow: ow, T: T, a: a, n: n };
+    }
+    function prikazi() {
+      var p = plan(); pred.textContent = ''; opozorilo.hidden = true;
+      potrdi.hidden = !(p.data && p.T > 1); if (potrdi.hidden) chk.checked = false;
+      if (p.e) { pred.textContent = p.e; pred.className = 'sm-stat err'; go.disabled = true; return; }
+      pred.className = 'sm-stat';
+      pred.appendChild(el('div', null, 'Before: ' + d.threshold + ' of ' + d.owners.length + ' \u2014 ' + d.owners.map(kratko).join(', ')));
+      var po = el('div'); po.appendChild(el('b', null, 'After: ' + p.T + ' of ' + p.ow.length + ' \u2014 ' + p.ow.map(kratko).join(', '))); pred.appendChild(po);
+      go.disabled = !ok || (p.T > 1 && !chk.checked);
+      if ((p.a === 'add' || p.a === 'swap') && jeNaslov(p.n)) {
+        var key = p.n.toLowerCase() + st.ch;
+        var pokazi = function (code) { if (code && code !== '0x') { opozorilo.textContent = 'The new owner ' + kratko(p.n) + ' is a contract on ' + c.name + ', not a regular wallet. Only add it if you know how it signs.'; opozorilo.hidden = false; } };
+        if (key in kodaPomnilnik) pokazi(kodaPomnilnik[key]);
+        else rpc(st.ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getCode', params: [p.n, 'latest'] }]).then(function (r) { kodaPomnilnik[key] = res(r[0]); if (nov.value.trim().toLowerCase() === p.n.toLowerCase()) pokazi(kodaPomnilnik[key]); }, function () {});
+      }
+    }
+    function poslji() {
+      var p = plan(); if (p.e || !p.data) { prikazi(); return; }
+      if (p.T > 1 && !chk.checked) return;
+      izvedi(st.safe, 0n, p.data, p.opis);
+    }
+    [akc, star, prag, chk].forEach(function (x) { x.addEventListener('change', prikazi); });
+    [nov, prag].forEach(function (x) { x.addEventListener('input', prikazi); });
+    prikazi();
   }
 
   /* ---------- start ---------- */
