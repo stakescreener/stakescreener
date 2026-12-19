@@ -116,33 +116,39 @@ $key = $key === false ? '' : trim($key);
 if ($key === '') fail(503, 'Proxy not configured');
 
 // ---------- upstream ----------
-// The Free plan allows 5 requests/second; app.js fires several queries at once. Calls to Blockscout are
-// therefore serialised (one at a time, at least 250 ms apart) and retried on 429/5xx, so the browser
-// never sees a failure that would switch app.js to the (unusable) public-RPC scan for the whole session.
-function upstream(string $url, string $dir): array {
+// The Free plan allows 5 requests/second; app.js fires several queries at once and gives up on one after 15 s.
+// 19 Dec 2026: each call only RESERVES a time slot (at least 0.22 s after the previous slot, about 4.5 per
+// second) under a short file lock and then runs in parallel with the others. Before, the lock was held for the
+// whole upstream call, so 12 parallel queries took up to 47 s and app.js fell back to the slow public-RPC scan.
+// Calls are still retried on 429/5xx, so the browser rarely sees a failure.
+const SLOT_SPACING = 0.22;
+function reserve_slot(string $dir): void {
     $lock = @fopen($dir . '/upstream.lock', 'c+');
-    if ($lock) flock($lock, LOCK_EX);
+    if (!$lock) return;
+    flock($lock, LOCK_EX);
+    rewind($lock);
+    $last = (float)stream_get_contents($lock);
+    $now = microtime(true);
+    $slot = max($now, $last + SLOT_SPACING);
+    ftruncate($lock, 0); rewind($lock); fwrite($lock, sprintf('%.6F', $slot)); fflush($lock);
+    flock($lock, LOCK_UN); fclose($lock);
+    if ($slot > $now) usleep((int)(($slot - $now) * 1e6));
+}
+function upstream(string $url, string $dir): array {
     $body = false; $http = 0;
     for ($try = 0; $try < 4; $try++) {
-        if ($lock) {
-            rewind($lock);
-            $last = (float)stream_get_contents($lock);
-            $wait = 0.25 - (microtime(true) - $last);
-            if ($wait > 0) usleep((int)($wait * 1e6));
-        }
+        reserve_slot($dir);
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8,
                                 CURLOPT_USERAGENT => 'StakeScreener/1.0 (+https://stakescreener.com)']);
         $body = curl_exec($ch);
         $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
-        if ($lock) { ftruncate($lock, 0); rewind($lock); fwrite($lock, (string)microtime(true)); fflush($lock); }
         count_use($dir, 'klici');                                  // every call to Blockscout costs credits
         if ($body !== false && $http === 200) break;
         if ($http !== 429 && $http < 500 && $http !== 0) break;   // real error: do not retry
         usleep(700000 * ($try + 1));
     }
-    if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
     return [$body, $http];
 }
 [$body, $http] = upstream(UPSTREAM . '?chain_id=1&' . $query . '&apikey=' . rawurlencode($key), $private);

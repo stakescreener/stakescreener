@@ -267,4 +267,9 @@ Change log of the additions
             Disclaimer; SAFE amounts and SafeDAO named), version shown in the footer, and the "Find Safes by
             owner" results refresh after a confirmed transaction. Local package README lists all endpoints.
 
+2026-12-19  eth-logs.php: calls to Blockscout now only reserve a time slot (about 4.5 per second, under the
+            plan's limit) and then run in parallel. Before, each call waited until the previous one had fully
+            finished, so with many wallets the Ethereum scan could time out in the browser and fall back to the
+            slow public-RPC scan. 12 parallel queries: 47 s before, 6 s after. app.js is unchanged.
+
 Contact: info@stakescreener.com
