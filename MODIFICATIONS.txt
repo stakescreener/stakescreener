@@ -292,4 +292,8 @@ Change log of the additions
             in yellow with "Press Load to check". Only a reverted transaction is reported as failed. Send notes
             that the gas is paid by the connected wallet, not by the Safe.
 
+2026-12-19  gp-safe.js: the reverse view of the Safe badge - a wallet in the list that is an owner of a Safe
+            in the list gets an "OWNER - <Safe name> - PLS/ETH" badge; a click scrolls to that Safe. Uses the
+            owner data already read for the SAFE badge, no extra calls. gp-theme.css: style for it.
+
 Contact: info@stakescreener.com

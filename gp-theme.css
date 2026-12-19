@@ -443,6 +443,10 @@ html,body{background:var(--gp-bg)}
 .gp-safe-o{font-family:var(--wb-mono,monospace);color:#f2f0fa}
 .gp-safe-o-tuj{color:#f5c26b}
 .gp-safe-op{margin-top:6px;color:#7d7a96;font-size:12px}
+/* owner badge (gp-safe.js, 19 Dec 2026): this wallet owns a Safe in the list */
+.gp-own{margin-left:8px;background:#1a1533;color:#c4b5fd;border:1px solid #3b2f6b;border-radius:999px;padding:3px 10px;font:700 11px/1.4 var(--wb-mono,monospace);letter-spacing:.6px;cursor:pointer}
+.gp-own:hover{border-color:#8b5cf6}
+.wbal-wallet-hdr.gp-own-hl{box-shadow:0 0 0 2px #8b5cf6 inset;border-radius:12px;transition:box-shadow .3s}
 @media (max-width:600px){.gp-safe{margin:6px 0 0;display:inline-block}}
 .gp-safe-man{display:inline-block;margin-top:8px;color:#5ee0ff;font-weight:600;text-decoration:none}
 .gp-safe-man:hover{text-decoration:underline}

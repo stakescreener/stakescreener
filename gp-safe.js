@@ -8,6 +8,9 @@
  * wallet list is pointed out, because with threshold 1 any single owner can move the funds
  * and end the stakes. Staker app "smart accounts" are such Safes.
  * app.js and wallets.js stay unchanged.
+ *
+ * 19 Dec 2026: the reverse view - a wallet in the list that is an OWNER of a Safe in the list gets a badge
+ * "OWNER · <Safe name> · PLS/ETH"; a click scrolls to that Safe. Uses the data already read, no extra calls.
  */
 (function () {
   'use strict';
@@ -119,6 +122,46 @@
     if (mini && mini.nextSibling) hdr.insertBefore(b, mini.nextSibling); else hdr.appendChild(b);
   }
 
+  // 19 Dec 2026: which wallets in the list own which Safes in the list
+  function lastniki(sec, wal, po) {
+    Promise.all(wal.map(function (a) { return podatki(a).then(function (d) { return { a: a, d: d }; }); })).then(function (vsi) {
+      var mapa = {};   // owner (lower) -> [{ safe, chains[] }]
+      vsi.forEach(function (x) {
+        ['pls', 'eth'].forEach(function (c) {
+          if (!x.d[c]) return;
+          x.d[c].owners.forEach(function (o) {
+            var k = o.toLowerCase(), l = mapa[k] = mapa[k] || [], e = null;
+            l.forEach(function (y) { if (y.safe === x.a) e = y; });
+            if (!e) { e = { safe: x.a, chains: [] }; l.push(e); }
+            if (e.chains.indexOf(KRATKO[c]) < 0) e.chains.push(KRATKO[c]);
+          });
+        });
+      });
+      [].slice.call(sec.querySelectorAll('.wbal-wallet-hdr')).forEach(function (hdr) {
+        var ae = hdr.querySelector('.wbal-addr'); if (!ae) return;
+        var a = po[(ae.textContent || '').trim().toLowerCase()]; if (!a) return;
+        var l = mapa[a.toLowerCase()], b = hdr.querySelector('.gp-own');
+        if (!l || !l.length) { if (b) b.parentNode.removeChild(b); return; }
+        var txt = 'OWNER · ' + l.map(function (y) { return (oznaka(y.safe) || kratko(y.safe)) + ' · ' + y.chains.join(', '); }).join(' | ');
+        if (b) { if (b.textContent !== txt) b.textContent = txt; return; }
+        b = el('button', 'gp-own', txt); b.type = 'button';
+        b.title = 'This wallet is an owner of the Safe' + (l.length > 1 ? 's' : '') + ' named here (in this list). Click to go to it.';
+        b.addEventListener('click', function () {
+          var cilj = null;
+          [].slice.call(sec.querySelectorAll('.wbal-wallet-hdr')).forEach(function (h) {
+            var e2 = h.querySelector('.wbal-addr');
+            if (!cilj && e2 && (e2.textContent || '').trim().toLowerCase() === kratko(l[0].safe).toLowerCase()) cilj = h;
+          });
+          if (!cilj) return;
+          try { cilj.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { cilj.scrollIntoView(); }
+          cilj.classList.add('gp-own-hl'); setTimeout(function () { cilj.classList.remove('gp-own-hl'); }, 1800);
+        });
+        var za = hdr.querySelector('.gp-safe') || hdr.querySelector('.wbal-mini');
+        if (za && za.nextSibling) hdr.insertBefore(b, za.nextSibling); else hdr.appendChild(b);
+      });
+    });
+  }
+
   function obdelaj() {
     var sec = document.getElementById('wbal-sec'); if (!sec) return;
     var wal = denarnice(); if (!wal.length) return;
@@ -132,6 +175,7 @@
         znacka(hdr, a, d);
       });
     });
+    lastniki(sec, wal, po);
   }
 
   function zacni() {
