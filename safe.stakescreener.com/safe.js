@@ -36,13 +36,21 @@
  * 1.4.1: the signatures field always shows its label ("Signatures needed after:").
  * 1.5.0: after a confirmed transaction the "Find Safes by owner" results are refreshed too; texts updated
  * (Staker app shut down, owner-change risk, SafeDAO) and the version is shown in the footer.
+ *
+ * 1.6.0 (19 Dec 2026): create a new Safe (official Safe 1.3.0 SafeProxyFactory + singleton + fallback handler, the
+ * same contracts as Staker app accounts) with the address computed in advance (CREATE2) and checked against the
+ * simulation; "create the same Safe on another chain" reuses the salt so the address is the same. PulseChain testnet
+ * v4 (943) added as a chain for safe testing. Find Safes by owner also reads ProxyCreation events from the owner's
+ * own factory transactions on PulseChain, so Safes an owner created are found too.
  */
 (function () {
   'use strict';
 
   var CH = {
     pls: { id: 369, hex: '0x171', name: 'PulseChain', sym: 'PLS', rpc: ['https://pulsechain-rpc.publicnode.com', 'https://rpc.pulsechain.com'], tx: 'https://scan.pulsefusion.io/tx/' },
-    eth: { id: 1, hex: '0x1', name: 'Ethereum', sym: 'ETH', rpc: ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org'], tx: 'https://etherscan.io/tx/' }
+    eth: { id: 1, hex: '0x1', name: 'Ethereum', sym: 'ETH', rpc: ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org'], tx: 'https://etherscan.io/tx/' },
+    tpls: { id: 943, hex: '0x3af', name: 'PulseChain testnet', sym: 'tPLS', rpc: ['https://rpc.v4.testnet.pulsechain.com'], tx: 'https://scan.v4.testnet.pulsechain.com/#/tx/',
+      add: { chainId: '0x3af', chainName: 'PulseChain Testnet v4', nativeCurrency: { name: 'Test PLS', symbol: 'tPLS', decimals: 18 }, rpcUrls: ['https://rpc.v4.testnet.pulsechain.com'], blockExplorerUrls: ['https://scan.v4.testnet.pulsechain.com'] } }
   };
   var HEX = '0x2b591e99afe9f32eaa6214f7b7629768c40eeb39';
   var HDRN = '0x3819f64f282bf135d62168c1e513280daf905e06';
@@ -356,7 +364,7 @@
   function nalozi() {
     var a = $('sm-addr').value.trim();
     if (!jeNaslov(a)) { stat('Enter a Safe address (0x\u2026, 40 hex characters).', true); return; }
-    st.safe = a; try { history.replaceState(null, '', '#' + a + (st.ch === 'eth' ? '&eth' : '')); } catch (e) {}
+    st.safe = a; try { history.replaceState(null, '', '#' + a + (st.ch === 'pls' ? '' : '&' + st.ch)); } catch (e) {}
     stat('Reading the Safe on ' + CH[st.ch].name + '\u2026');
     ['sm-info', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });
     var zap = st.zap = (st.zap || 0) + 1;   // 16 Dec 2026: ignore results of an older, overlapping load
@@ -378,16 +386,12 @@
       .catch(function (e) { stat('Wallet: ' + (e && e.message || e), true); });
   }
   function osveziAcc() {
-    $('sm-acc').textContent = st.acc ? kratko(st.acc) + ' \u00b7 ' + (st.walletCh === '0x171' ? 'PulseChain' : st.walletCh === '0x1' ? 'Ethereum' : 'chain ' + parseInt(st.walletCh, 16)) : '';
+    $('sm-acc').textContent = st.acc ? kratko(st.acc) + ' \u00b7 ' + (st.walletCh === '0x171' ? 'PulseChain' : st.walletCh === '0x1' ? 'Ethereum' : st.walletCh === '0x3af' ? 'PulseChain testnet' : 'chain ' + parseInt(st.walletCh, 16)) : '';
     $('sm-connect').textContent = st.acc ? 'Connected' : 'Connect wallet';
     if (st.acc && $('sm-fown') && !$('sm-fown').value) $('sm-fown').value = st.acc;
+    if (st.osveziCreate) st.osveziCreate();
   }
-  function zamenjajVerigo() {
-    var c = CH[st.ch];
-    if (st.walletCh === c.hex) return Promise.resolve();
-    return eth().request({ method: 'wallet_switchEthereumChain', params: [{ chainId: c.hex }] })
-      .then(function () { st.walletCh = c.hex; osveziAcc(); });
-  }
+  function zamenjajVerigo() { return verigaZa(st.ch); }
 
   function izvedi(to, value, data, opis) {
     if (st.busy) return;
@@ -475,8 +479,14 @@
       if (i >= ISCI.pls.length) return Promise.reject(new Error('explorer not reachable'));
       return jsonGet(ISCI.pls[i++] + '?module=account&action=txlist&sort=asc&address=' + owner).then(function (j) {
         if (!j || !Array.isArray(j.result)) throw new Error('bad answer');
-        var set = {}; j.result.forEach(function (t) { if (t && t.to && enako(t.from, owner)) set[t.to.toLowerCase()] = 1; });
-        return Object.keys(set);
+        var set = {}, tov = [];
+        j.result.forEach(function (t) { if (t && t.to && enako(t.from, owner)) { set[t.to.toLowerCase()] = 1; if (enako(t.to, SF.factory) && t.hash) tov.push(t.hash); } });
+        if (!tov.length) return Object.keys(set);
+        // 1.6.0: Safes this owner created itself (transaction to the factory): read ProxyCreation from the receipts
+        return rpc('pls', tov.slice(-40).map(function (h, i) { return { jsonrpc: '2.0', id: i, method: 'eth_getTransactionReceipt', params: [h] }; })).then(function (r) {
+          r.forEach(function (x) { var rc = res(x); (rc && rc.logs || []).forEach(function (l) { if (enako(l.address, SF.factory) && l.topics && l.topics[0] === SF.evCreate && l.data) set[('0x' + l.data.slice(26, 66)).toLowerCase()] = 1; }); });
+          return Object.keys(set);
+        }, function () { return Object.keys(set); });
       }).catch(poskus);
     }
     return poskus();
@@ -557,7 +567,7 @@
   }
   function odpri(a, ch) {
     st.ch = ch;
-    [].slice.call(document.querySelectorAll('.sm-ch')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === ch); });
+    [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === ch); });
     $('sm-addr').value = a; nalozi();
     try { $('sm-addr').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
   }
@@ -711,18 +721,159 @@
     prikazi();
   }
 
+  /* ---------- 1.6.0: create a new Safe (Safe 1.3.0, official contracts, same addresses on every chain here) ---------- */
+  // createProxyWithNonce(singleton, setup(...), saltNonce) on SafeProxyFactory. The new address is computed in advance
+  // with CREATE2 and must match what the simulation returns; otherwise nothing is sent.
+  var SF = {
+    factory: '0xa6b71e26c5e0845f74c812102ca7114b6a896ab2', singleton: '0xd9db270c1b5e3bd161e8c8503c55ceabee709552',
+    fallback: '0xf48f2b2d2a534e402487b3ee7c18c33aec0fe5e4', setup: '0xb63e800d', create: '0x1688f0b9', code: '0x53e5d935',
+    evCreate: '0x4f51faf6c4561ff95f067657e43439f0f856d97c04d9ec9070a6199ad418e235'
+  };
+  function hb(h) { h = h.replace(/^0x/, ''); var a = []; for (var i = 0; i < h.length; i += 2) a.push(parseInt(h.substr(i, 2), 16)); return a; }
+  function setupData(owners, T) {
+    var N = owners.length, dataOff = 32 * 8 + 32 * (1 + N);
+    var s = SF.setup + p64(256) + p64(T) + pa(ZERO) + p64(dataOff) + pa(SF.fallback) + pa(ZERO) + p64(0) + pa(ZERO);
+    s += p64(N); owners.forEach(function (o) { s += pa(o); });
+    return s + p64(0);
+  }
+  function createData(init, salt) {
+    var b = init.slice(2), len = b.length / 2, pad = b + '0'.repeat((64 - (b.length % 64)) % 64);
+    return SF.create + pa(SF.singleton) + p64(96) + p64(salt) + p64(len) + pad;
+  }
+  function napovej(init, salt, proxyCode) {
+    var s = keccak256(hb(keccak256(hb(init)) + p64(salt)));
+    var h = keccak256(hb(proxyCode + pa(SF.singleton)));
+    return checksum('0x' + keccak256(hb('ff' + SF.factory.slice(2) + s + h)).slice(24));
+  }
+  function verigaZa(ch) {
+    var c = CH[ch];
+    function stikalo() { return eth().request({ method: 'wallet_switchEthereumChain', params: [{ chainId: c.hex }] }); }
+    if (st.walletCh === c.hex) return Promise.resolve();
+    return stikalo().catch(function (e) {
+      if (!(e && (e.code === 4902 || /unrecognized|not added|unknown chain/i.test(e.message || ''))) || !c.add) throw e;
+      return eth().request({ method: 'wallet_addEthereumChain', params: [c.add] }).then(stikalo);
+    }).then(function () { st.walletCh = c.hex; osveziAcc(); });
+  }
+  function cakajNa(ch, hash) {
+    return new Promise(function (ok) {
+      var n = 0;
+      (function poll() {
+        rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getTransactionReceipt', params: [hash] }]).then(function (r) {
+          var rc = res(r[0]); if (rc) { ok(rc); return; }
+          if (++n < 90) setTimeout(poll, 4000); else ok(null);
+        }, function () { if (++n < 90) setTimeout(poll, 4000); else ok(null); });
+      })();
+    });
+  }
+  function risiCreate() {
+    var box = $('sm-create'); box.textContent = '';
+    box.appendChild(el('div', 'sm-lbl', 'Create a new Safe'));
+    var cr = { ch: 'pls', rows: [], salt: null, last: null };
+    var chs = el('div', 'sm-chains');
+    Object.keys(CH).forEach(function (k) { var b = el('button', 'sm-ch' + (k === cr.ch ? ' on' : ''), CH[k].name); b.type = 'button'; b.addEventListener('click', function () { cr.ch = k; [].slice.call(chs.children).forEach(function (x) { x.classList.toggle('on', x === b); }); prikazi(); }); chs.appendChild(b); });
+    box.appendChild(chs);
+    var lst = el('div'); lst.style.marginTop = '10px'; box.appendChild(lst);
+    function vrstica(v) {
+      var r = el('div', 'sm-row'); r.style.marginTop = '8px';
+      var i = el('input', 'sm-in'); i.placeholder = 'Owner address 0x\u2026'; i.spellcheck = false; i.value = v || ''; i.addEventListener('input', prikazi);
+      var x = gumb('Remove', null, function () { if (cr.rows.length > 1) { lst.removeChild(r); cr.rows.splice(cr.rows.indexOf(i), 1); prikazi(); } });
+      r.appendChild(i); r.appendChild(x); lst.appendChild(r); cr.rows.push(i);
+    }
+    vrstica(st.acc || '');
+    var r2 = el('div', 'sm-row'); r2.style.marginTop = '10px';
+    r2.appendChild(gumb('+ Add owner', null, function () { vrstica(''); prikazi(); }));
+    var pl = el('label'); pl.style.cssText = 'display:flex;align-items:center;gap:8px;flex:0 0 auto;font-size:13px;color:#a7a1c4;white-space:nowrap';
+    pl.appendChild(document.createTextNode('Signatures needed:'));
+    var prag = el('input', 'sm-in sm-sm'); prag.inputMode = 'numeric'; prag.value = '1'; prag.style.flex = '0 0 90px'; prag.style.minWidth = '0'; prag.addEventListener('input', prikazi);
+    pl.appendChild(prag); r2.appendChild(pl); box.appendChild(r2);
+    var pred = el('div', 'sm-stat'); box.appendChild(pred);
+    var potrdi = el('label', 'sm-stat'); var chk = el('input'); chk.type = 'checkbox'; chk.addEventListener('change', prikazi); potrdi.appendChild(chk);
+    potrdi.appendChild(document.createTextNode(' I understand: with more than 1 signature needed, this page will only show the new Safe; signing then needs Safe{Wallet} (Ethereum) and the other owners.'));
+    box.appendChild(potrdi);
+    var opoz = el('div', 'sm-warn'); opoz.hidden = true; box.appendChild(opoz);
+    var go = gumb('Review and create', 'sm-btn-p', function () { ustvari(null); }, true);
+    var r3 = el('div', 'sm-acts'); r3.style.marginTop = '10px'; r3.appendChild(go); box.appendChild(r3);
+    var rez = el('div'); box.appendChild(rez);
+    box.appendChild(el('div', 'sm-stat', 'Uses the official Safe 1.3.0 contracts (the same version as Staker app accounts). You pay the gas from your connected wallet. The new address is computed in advance and checked against a simulation before anything is sent. After it is created you can create the same Safe on another chain: it then gets the same address there.'));
+    function plan() {
+      var ow = cr.rows.map(function (i) { return i.value.trim(); }), T = String(prag.value).trim(), e = null;
+      if (ow.some(function (o) { return !jeNaslov(o); })) e = 'Every owner must be a valid address (0x\u2026, 40 hex characters).';
+      else if (ow.some(function (o) { return enako(o, ZERO) || enako(o, SENTINEL); })) e = 'The zero address cannot be an owner.';
+      else if (ow.some(function (o, i) { return ow.findIndex(function (q) { return enako(q, o); }) !== i; })) e = 'The same owner is listed twice.';
+      else if (!/^\d+$/.test(T) || Number(T) < 1 || Number(T) > ow.length) e = 'Signatures needed must be from 1 to ' + ow.length + '.';
+      return { e: e, ow: ow, T: Number(T) };
+    }
+    function prikazi() {
+      if (st.acc && cr.rows.length && !cr.rows.some(function (i) { return i.value.trim(); })) cr.rows[0].value = st.acc;
+      var p = plan(); pred.textContent = ''; opoz.hidden = true;
+      potrdi.hidden = !(!p.e && p.T > 1); if (potrdi.hidden) chk.checked = false;
+      if (p.e && !st.acc && cr.rows.length === 1 && !cr.rows[0].value.trim()) { pred.textContent = 'Connect your wallet (top right): it becomes the first owner and pays the gas. You can add more owners.'; pred.className = 'sm-stat'; go.disabled = true; return; }
+      if (p.e) { pred.textContent = p.e; pred.className = 'sm-stat err'; go.disabled = true; return; }
+      pred.className = 'sm-stat';
+      pred.appendChild(el('b', null, 'New Safe on ' + CH[cr.ch].name + ': ' + p.T + ' of ' + p.ow.length + ' \u2014 ' + p.ow.map(kratko).join(', ')));
+      var w = [];
+      if (st.acc && !p.ow.some(function (o) { return enako(o, st.acc); })) w.push('Your connected wallet ' + kratko(st.acc) + ' is not an owner: you will not be able to use the new Safe with it.');
+      if (w.length) { opoz.textContent = w.join(' '); opoz.hidden = false; }
+      go.disabled = !st.acc || (p.T > 1 && !chk.checked);
+      if (!st.acc) { pred.appendChild(el('div', null, 'Connect your wallet (top right) to create it; it pays the gas.')); }
+    }
+    function ustvari(pon) {
+      var p = pon ? { e: null, ow: pon.ow, T: pon.T } : plan(); if (p.e || st.busy) return;
+      if (!st.acc) { povezi(); return; }
+      var ch = pon ? pon.ch : cr.ch, c = CH[ch], salt = pon ? pon.salt : BigInt(Date.now()), init = setupData(p.ow, p.T), data = createData(init, salt), naslov = null;
+      var opis = 'Create Safe ' + p.T + ' of ' + p.ow.length + ' on ' + c.name;
+      st.busy = true; rez.textContent = '';
+      log(opis + ': simulating\u2026');
+      var k = [klic(0, SF.factory, SF.code), klic(1, SF.factory, data, st.acc)];
+      p.ow.forEach(function (o, i) { k.push({ jsonrpc: '2.0', id: 2 + i, method: 'eth_getCode', params: [o, 'latest'] }); });
+      rpc(ch, k).then(function (r) {
+        var pc = res(r[0]); if (!pc) throw new Error('could not read the Safe factory on ' + c.name);
+        var len = Number(w(pc, 1)), code = pc.slice(130, 130 + len * 2);
+        naslov = napovej(init, salt, code);
+        var sim = res(r[1]), e = napaka(r[1]);
+        if (e || !sim) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'no result') + ')');
+        var simA = '0x' + sim.slice(26, 66);
+        if (!enako(simA, naslov)) throw new Error('the simulated address ' + kratko(simA) + ' does not match the computed one ' + kratko(naslov) + ' \u2014 nothing was sent');
+        var pogodbe = p.ow.filter(function (o, i) { var cd = res(r[2 + i]); return cd && cd !== '0x'; });
+        log(opis + ': simulation OK, new Safe will be ' + naslov + (pogodbe.length ? ' (owner ' + pogodbe.map(kratko).join(', ') + ' is a contract)' : '') + ' \u2014 confirm in your wallet', 'ok');
+        return verigaZa(ch);
+      }).then(function () {
+        return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: SF.factory, data: data, value: '0x0' }] });
+      }).then(function (hash) {
+        log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
+        return cakajNa(ch, hash).then(function (rc) {
+          var ok = rc && rc.status === '0x1', ustvarjen = null;
+          if (ok) (rc.logs || []).forEach(function (l) { if (enako(l.address, SF.factory) && l.topics && l.topics[0] === SF.evCreate) ustvarjen = checksum('0x' + l.data.slice(26, 66)); });
+          log(opis + (ok ? ': confirmed \u2014 ' + (ustvarjen || naslov) : ': FAILED on chain'), ok ? 'ok' : 'err', c.tx + hash);
+          if (ok) {
+            var a = ustvarjen || naslov; cr.last = { ow: p.ow, T: p.T, salt: salt };
+            rez.appendChild(el('div', 'sm-ok', 'New Safe created on ' + c.name + ': ' + a));
+            var ra = el('div', 'sm-acts'); ra.style.marginTop = '8px';
+            ra.appendChild(gumb('Open', 'sm-btn-p', function () { odpri(a, ch); }));
+            Object.keys(CH).forEach(function (k) { if (k !== ch) ra.appendChild(gumb('Create the same Safe on ' + CH[k].name, null, function () { ustvari({ ow: p.ow, T: p.T, salt: salt, ch: k }); })); });
+            rez.appendChild(ra);
+          }
+        });
+      }).catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
+        .then(function () { st.busy = false; });
+    }
+    prikazi();
+    st.osveziCreate = prikazi;
+  }
+
   /* ---------- start ---------- */
   function zacni() {
-    [].slice.call(document.querySelectorAll('.sm-ch')).forEach(function (b) {
+    [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (b) {
       b.addEventListener('click', function () {
         st.ch = b.getAttribute('data-ch');
-        [].slice.call(document.querySelectorAll('.sm-ch')).forEach(function (x) { x.classList.toggle('on', x === b); });
+        [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x === b); });
         if (jeNaslov($('sm-addr').value.trim())) nalozi();
       });
     });
     $('sm-load').addEventListener('click', nalozi);
     $('sm-addr').addEventListener('keydown', function (e) { if (e.key === 'Enter') nalozi(); });
     $('sm-connect').addEventListener('click', povezi);
+    risiCreate();
     $('sm-fgo').addEventListener('click', najdi);
     $('sm-fown').addEventListener('keydown', function (e) { if (e.key === 'Enter') najdi(); });
     $('sm-fme').addEventListener('click', function () { if (st.acc) { $('sm-fown').value = st.acc; najdi(); } else { fstat('Connect your wallet first (top right), or paste the owner address.', true); } });
@@ -734,7 +885,7 @@
     var h = (location.hash || '').slice(1).split('&');
     if (jeNaslov(h[0])) {
       $('sm-addr').value = h[0];
-      if (h.indexOf('eth') > 0) { st.ch = 'eth'; [].slice.call(document.querySelectorAll('.sm-ch')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === 'eth'); }); }
+      var hc = h.indexOf('eth') > 0 ? 'eth' : h.indexOf('tpls') > 0 ? 'tpls' : null; if (hc) { st.ch = hc; [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === hc); }); }
       nalozi();
     }
   }

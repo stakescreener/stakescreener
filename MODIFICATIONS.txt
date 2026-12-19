@@ -272,4 +272,11 @@ Change log of the additions
             finished, so with many wallets the Ethereum scan could time out in the browser and fall back to the
             slow public-RPC scan. 12 parallel queries: 47 s before, 6 s after. app.js is unchanged.
 
+2026-12-19  Safe Manager 1.6.0: create a new Safe - official Safe 1.3.0 contracts (SafeProxyFactory,
+            singleton, fallback handler; the same as Staker app accounts) on PulseChain, Ethereum or
+            PulseChain testnet v4 (943). The new address is computed in advance (CREATE2) and must match
+            the simulation, otherwise nothing is sent. "Create the same Safe on another chain" reuses the
+            parameters, so the address is the same. Find Safes by owner also reads ProxyCreation events
+            from the owner's own factory transactions on PulseChain. CSP: + rpc.v4.testnet.pulsechain.com.
+
 Contact: info@stakescreener.com
