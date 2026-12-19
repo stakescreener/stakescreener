@@ -34,6 +34,8 @@
  * (Safe OwnerManager: addOwnerWithThreshold, swapOwner, removeOwner, changeThreshold, executed by the Safe on itself).
  * Before/after preview; the connected owner can't be removed or replaced here; threshold > 1 needs an extra confirmation.
  * 1.4.1: the signatures field always shows its label ("Signatures needed after:").
+ * 1.5.0: after a confirmed transaction the "Find Safes by owner" results are refreshed too; texts updated
+ * (Staker app shut down, owner-change risk, SafeDAO) and the version is shown in the footer.
  */
 (function () {
   'use strict';
@@ -410,6 +412,7 @@
       return cakaj(hash).then(function (ok) {
         log(opis + (ok ? ': confirmed' : ': FAILED on chain'), ok ? 'ok' : 'err', c.tx + hash);
         nalozi();
+        if (ok && $('sm-fres').childNodes.length && jeNaslov($('sm-fown').value.trim())) najdi();
       });
     }).catch(function (e) {
       log(opis + ': ' + (e && (e.message || e.code) || e), 'err');

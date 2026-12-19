@@ -263,4 +263,8 @@ Change log of the additions
 2026-12-19  Safe Manager 1.4.1: the signatures field in "Owners and signatures" always shows its label
             ("Signatures needed after:"), not only while it is empty.
 
+2026-12-19  Safe Manager 1.5.0: texts brought up to date (Staker app has shut down; owner-change risk in the
+            Disclaimer; SAFE amounts and SafeDAO named), version shown in the footer, and the "Find Safes by
+            owner" results refresh after a confirmed transaction. Local package README lists all endpoints.
+
 Contact: info@stakescreener.com
