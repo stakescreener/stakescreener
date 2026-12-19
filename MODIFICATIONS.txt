@@ -287,4 +287,9 @@ Change log of the additions
             chain it is on, and a deposit of the native coin or HEX/HDRN/COM (SAFE on Ethereum) from the
             connected wallet, simulated first. "Send from the Safe" says so when the Safe is still empty.
 
+2026-12-19  Safe Manager 1.6.3: a transaction that is not confirmed within 6 minutes is no longer reported as
+            "FAILED on chain" (it may still be pending, or was sped up or cancelled in the wallet); it is shown
+            in yellow with "Press Load to check". Only a reverted transaction is reported as failed. Send notes
+            that the gas is paid by the connected wallet, not by the Safe.
+
 Contact: info@stakescreener.com

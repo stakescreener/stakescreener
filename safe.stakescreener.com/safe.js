@@ -49,6 +49,10 @@
  *
  * 1.6.2 (19 Dec 2026): "Deposit to the Safe" card - the Safe address with a Copy button, and a deposit of the
  * native coin or a token from the connected wallet (simulated first). Send says so when the Safe is empty.
+ *
+ * 1.6.3 (19 Dec 2026): a transaction that is not confirmed within 6 minutes is no longer reported as "FAILED on
+ * chain" (it may still be pending, or was sped up or cancelled in the wallet); only a reverted one is. Send notes
+ * that the gas is paid by the connected wallet, not by the Safe.
  */
 (function () {
   'use strict';
@@ -95,6 +99,8 @@
   function jeNaslov(a) { return /^0x[0-9a-fA-F]{40}$/.test(a || ''); }
   function enako(a, b) { return a && b && a.toLowerCase() === b.toLowerCase(); }
   function stat(t, err) { var s = $('sm-stat'); s.textContent = t || ''; s.className = 'sm-stat' + (err ? ' err' : ''); }
+  // 1.6.3: no receipt after the wait is not a failure - the transaction may still be pending or was replaced
+  var NEPOTRJENO = ': not confirmed after 6 minutes \u2014 it may still be pending, or was replaced in your wallet (sped up or cancelled). Press Load to check.';
   function log(t, cls, link) {
     var box = $('sm-log'); box.hidden = false;
     var li = el('div', 'sm-li' + (cls ? ' ' + cls : ''), new Date().toLocaleTimeString() + '  ' + t);
@@ -360,7 +366,7 @@
     box.appendChild(row);
     var prazen = opts.every(function (o) { return !(o.bal > 0n); });
     if (prazen) { send.disabled = true; max.disabled = true; box.appendChild(el('div', 'sm-warn', 'The Safe has nothing to send on ' + c.name + ' yet. Deposit first (see "Deposit to the Safe" above).')); }
-    box.appendChild(el('div', 'sm-stat', 'The recipient defaults to your connected wallet. Double-check it: a transfer cannot be undone.'));
+    box.appendChild(el('div', 'sm-stat', 'The recipient defaults to your connected wallet. Double-check it: a transfer cannot be undone. The gas is paid by your connected wallet, not by the Safe, so Max sends the whole balance.'));
   }
   function vNajmanjse(s, dec) {
     s = String(s || '').trim().replace(',', '.'); if (!/^\d*\.?\d*$/.test(s) || s === '' || s === '.') return null;
@@ -425,7 +431,7 @@
           log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
           return cakajNa(ch, hash).then(function (rc) {
             var ok = rc && rc.status === '0x1';
-            log(opis + (ok ? ': confirmed' : ': FAILED on chain'), ok ? 'ok' : 'err', c.tx + hash);
+            log(opis + (ok ? ': confirmed' : !rc ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
             if (st.safe === safe && st.ch === ch) nalozi();
           });
         }).catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
@@ -488,7 +494,7 @@
     }).then(function (hash) {
       log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
       return cakaj(hash).then(function (ok) {
-        log(opis + (ok ? ': confirmed' : ': FAILED on chain'), ok ? 'ok' : 'err', c.tx + hash);
+        log(opis + (ok ? ': confirmed' : ok === null ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : ok === null ? 'wait' : 'err', c.tx + hash);
         nalozi();
         if (ok && $('sm-fres').childNodes.length && jeNaslov($('sm-fown').value.trim())) najdi();
       });
@@ -503,8 +509,8 @@
         rpc(st.ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getTransactionReceipt', params: [hash] }]).then(function (r) {
           var rc = res(r[0]);
           if (rc) { ok(rc.status === '0x1'); return; }
-          if (++n < 90) setTimeout(poll, 4000); else ok(false);
-        }, function () { if (++n < 90) setTimeout(poll, 4000); else ok(false); });
+          if (++n < 90) setTimeout(poll, 4000); else ok(null);
+        }, function () { if (++n < 90) setTimeout(poll, 4000); else ok(null); });
       })();
     });
   }
@@ -942,7 +948,7 @@
         return cakajNa(ch, hash).then(function (rc) {
           var ok = rc && rc.status === '0x1', ustvarjen = null;
           if (ok) (rc.logs || []).forEach(function (l) { if (enako(l.address, SF.factory) && l.topics && l.topics[0] === SF.evCreate) ustvarjen = checksum('0x' + l.data.slice(26, 66)); });
-          log(opis + (ok ? ': confirmed \u2014 ' + (ustvarjen || naslov) : ': FAILED on chain'), ok ? 'ok' : 'err', c.tx + hash);
+          log(opis + (ok ? ': confirmed \u2014 ' + (ustvarjen || naslov) : !rc ? NEPOTRJENO.replace('Press Load to check.', 'Check the address ' + naslov + ' with Load later.') : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
           if (ok) {
             var a = ustvarjen || naslov; cr.last = { ow: p.ow, T: p.T, salt: salt };
             rez.appendChild(el('div', 'sm-ok', 'New Safe created on ' + c.name + ': ' + a));
