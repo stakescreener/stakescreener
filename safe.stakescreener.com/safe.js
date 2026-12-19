@@ -42,6 +42,10 @@
  * simulation; "create the same Safe on another chain" reuses the salt so the address is the same. PulseChain testnet
  * v4 (943) added as a chain for safe testing. Find Safes by owner also reads ProxyCreation events from the owner's
  * own factory transactions on PulseChain, so Safes an owner created are found too.
+ *
+ * 1.6.1 (19 Dec 2026): Find Safes by owner also searches the PulseChain testnet (943). Its explorer API is often
+ * down, so it uses RPC only: ProxyCreation events of the official Safe 1.3.0 factory in the last ~3,000,000 blocks
+ * (about a year), each confirmed with getOwners.
  */
 (function () {
   'use strict';
@@ -491,6 +495,26 @@
     }
     return poskus();
   }
+  // 1.6.1: testnet - RPC only (its explorer API is often down): Safes created by the official factory, newest first
+  var TN_BLOKI = 3000000, TN_KOS = 1000000, TN_MAX = 300;
+  function kandTpls() {
+    return rpc('tpls', [{ jsonrpc: '2.0', id: 0, method: 'eth_blockNumber', params: [] }]).then(function (r) {
+      var b = Number(res(r[0]) || 0); if (!b) throw new Error('no block number');
+      var k = [];
+      for (var do_ = b, i = 0; do_ > 0 && b - do_ < TN_BLOKI; do_ -= TN_KOS, i++) {
+        k.push({ jsonrpc: '2.0', id: i, method: 'eth_getLogs', params: [{ address: SF.factory, topics: [SF.evCreate], fromBlock: '0x' + Math.max(0, do_ - TN_KOS + 1).toString(16), toBlock: '0x' + do_.toString(16) }] });
+      }
+      return rpc('tpls', k);
+    }).then(function (r) {
+      var set = {}, vrsta = [];
+      r.forEach(function (x) {
+        if (x && x.error) throw new Error(x.error.message || 'getLogs failed');
+        (res(x) || []).forEach(function (l) { if (l && l.data) { var a = ('0x' + l.data.slice(26, 66)).toLowerCase(); if (!set[a]) { set[a] = 1; vrsta.push({ a: a, b: parseInt(l.blockNumber, 16) || 0 }); } } });
+      });
+      vrsta.sort(function (x, y) { return y.b - x.b; });
+      return vrsta.slice(0, TN_MAX).map(function (x) { return x.a; });
+    });
+  }
   function kandEth(owner) {
     return jsonGet(ISCI.eth + checksum(owner) + '/safes/').then(function (j) { return (j && j.safes || []).map(function (a) { return String(a).toLowerCase(); }); });
   }
@@ -523,26 +547,30 @@
     var owner = $('sm-fown').value.trim(), box = $('sm-fres');
     if (!jeNaslov(owner)) { fstat('Enter an owner address (0x\u2026, 40 hex characters).', true); return; }
     if (st.isce) return;
-    st.isce = true; box.textContent = ''; fstat('Searching PulseChain and Ethereum\u2026');
+    st.isce = true; box.textContent = ''; fstat('Searching PulseChain, Ethereum and the PulseChain testnet\u2026');
     var opombe = [];
     var pP = kandPls(owner).catch(function (e) { opombe.push('PulseChain explorer: ' + e.message); return []; });
     var pE = kandEth(owner).catch(function (e) { opombe.push('Safe API (Ethereum): ' + e.message); return []; });
-    Promise.all([pP, pE]).then(function (r) {
+    var pT = kandTpls().catch(function (e) { opombe.push('PulseChain testnet RPC: ' + e.message); return []; });
+    Promise.all([pP, pE, pT]).then(function (r) {
       var vsi = {}; r[0].concat(r[1]).forEach(function (a) { if (jeNaslov(a)) vsi[a] = 1; });
       var list = Object.keys(vsi);
-      fstat('Checking ' + list.length + ' candidate address' + (list.length === 1 ? '' : 'es') + ' on both chains\u2026');
+      var tn = r[2].filter(function (a) { return jeNaslov(a); });
+      fstat('Checking ' + (list.length + tn.length) + ' candidate address' + (list.length + tn.length === 1 ? '' : 'es') + '\u2026');
       return Promise.all([
         preveriKand('pls', owner, list).catch(function (e) { opombe.push('PulseChain RPC: ' + e.message); return []; }),
-        preveriKand('eth', owner, list).catch(function (e) { opombe.push('Ethereum RPC: ' + e.message); return []; })
+        preveriKand('eth', owner, list).catch(function (e) { opombe.push('Ethereum RPC: ' + e.message); return []; }),
+        preveriKand('tpls', owner, tn).catch(function (e) { opombe.push('PulseChain testnet RPC: ' + e.message); return []; })
       ]);
-    }).then(function (r) { risiNajdene(r[0].concat(r[1]), owner, opombe); })
+    }).then(function (r) { risiNajdene(r[0].concat(r[1], r[2]), owner, opombe); })
       .catch(function (e) { fstat(e.message || String(e), true); })
       .then(function () { st.isce = false; });
   }
   function risiNajdene(list, owner, opombe) {
     var box = $('sm-fres'); box.textContent = '';
-    list.sort(function (a, b) { return (b.st - a.st) || (a.ch === b.ch ? 0 : a.ch === 'pls' ? -1 : 1); });
-    var meja = 'PulseChain: found from the owner\u2019s own transactions, so a Safe this owner never sent a transaction to is not listed. Ethereum: from the Safe Transaction Service. Every result is confirmed on chain (getOwners).';
+    var RED = { pls: 0, eth: 1, tpls: 2 };
+    list.sort(function (a, b) { return (b.st - a.st) || (RED[a.ch] - RED[b.ch]); });
+    var meja = 'PulseChain: found from the owner\u2019s own transactions, so a Safe this owner never sent a transaction to is not listed. Ethereum: from the Safe Transaction Service. PulseChain testnet: Safes created with the official Safe 1.3.0 factory in about the last year. Every result is confirmed on chain (getOwners).';
     if (!list.length) { fstat('No Safes found where ' + kratko(owner) + ' is an owner.' + (opombe.length ? ' (' + opombe.join('; ') + ')' : ''), !!opombe.length); box.appendChild(el('div', 'sm-stat', meja)); return; }
     fstat(list.length + ' Safe' + (list.length === 1 ? '' : 's') + ' with ' + kratko(owner) + ' as owner.' + (opombe.length ? ' Partly incomplete: ' + opombe.join('; ') + '.' : ''), !!opombe.length);
     var tw = el('div', 'sm-tw'), t = el('table', 'sm-t'), th = el('tr');

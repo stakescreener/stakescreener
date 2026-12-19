@@ -279,4 +279,8 @@ Change log of the additions
             parameters, so the address is the same. Find Safes by owner also reads ProxyCreation events
             from the owner's own factory transactions on PulseChain. CSP: + rpc.v4.testnet.pulsechain.com.
 
+2026-12-19  Safe Manager 1.6.1: Find Safes by owner also searches the PulseChain testnet (943). Its explorer
+            API is often down, so it uses RPC only: ProxyCreation events of the official Safe 1.3.0 factory
+            in about the last year, each confirmed with getOwners.
+
 Contact: info@stakescreener.com
