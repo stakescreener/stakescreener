@@ -46,6 +46,9 @@
  * 1.6.1 (19 Dec 2026): Find Safes by owner also searches the PulseChain testnet (943). Its explorer API is often
  * down, so it uses RPC only: ProxyCreation events of the official Safe 1.3.0 factory in the last ~3,000,000 blocks
  * (about a year), each confirmed with getOwners.
+ *
+ * 1.6.2 (19 Dec 2026): "Deposit to the Safe" card - the Safe address with a Copy button, and a deposit of the
+ * native coin or a token from the connected wallet (simulated first). Send says so when the Safe is empty.
  */
 (function () {
   'use strict';
@@ -355,6 +358,8 @@
     }, !(jazLastnik() && d.threshold === 1));
     row.appendChild(sel); row.appendChild(to); row.appendChild(amt); row.appendChild(max); row.appendChild(send);
     box.appendChild(row);
+    var prazen = opts.every(function (o) { return !(o.bal > 0n); });
+    if (prazen) { send.disabled = true; max.disabled = true; box.appendChild(el('div', 'sm-warn', 'The Safe has nothing to send on ' + c.name + ' yet. Deposit first (see "Deposit to the Safe" above).')); }
     box.appendChild(el('div', 'sm-stat', 'The recipient defaults to your connected wallet. Double-check it: a transfer cannot be undone.'));
   }
   function vNajmanjse(s, dec) {
@@ -363,14 +368,79 @@
     return BigInt(p[0] || '0') * (10n ** BigInt(dec)) + BigInt(f || '0');
   }
 
-  function risi() { risiInfo(); risiStake(); risiStart(); risiSafeTok(); risiSend(); risiOwners(); }
+  /* ---------- 1.6.2: deposit to the Safe ---------- */
+  // Shows the Safe address to copy and lets the connected wallet send the native coin or a token straight to the
+  // Safe (a plain transfer; Safe 1.3.0 accepts native coins). Simulated first, then confirmed in the wallet.
+  function risiDeposit() {
+    var d = st.d, c = CH[st.ch], box = $('sm-deposit'), a = checksum(st.safe);
+    box.hidden = false; box.textContent = '';
+    box.appendChild(el('div', 'sm-lbl', 'Deposit to the Safe \u2014 ' + c.name));
+    var r1 = el('div', 'sm-row');
+    var ai = el('input', 'sm-in'); ai.readOnly = true; ai.value = a; ai.spellcheck = false;
+    var cp = gumb('Copy', null, function () {
+      function ok() { cp.textContent = 'Copied'; setTimeout(function () { cp.textContent = 'Copy'; }, 1500); }
+      try { navigator.clipboard.writeText(a).then(ok, function () { ai.select(); document.execCommand('copy'); ok(); }); } catch (e) { ai.select(); }
+    });
+    r1.appendChild(ai); r1.appendChild(cp); box.appendChild(r1);
+    box.appendChild(el('div', 'sm-stat', 'Send ' + c.sym + ', HEX or tokens to this address on ' + c.name + ' only. The same address on another chain may be a different Safe, or no Safe at all.'));
+    var r2 = el('div', 'sm-row'); r2.style.marginTop = '10px';
+    var sel = el('select', 'sm-in');
+    var opts = [{ k: c.sym, dec: 18, a: null, bal: null }].concat(d.tokList.map(function (t) { return { k: t.k, dec: t.dec, a: t.a, bal: null }; }));
+    function napolni() { sel.textContent = ''; opts.forEach(function (o, i) { var op = el('option', null, o.k + (o.bal == null ? '' : ' \u2014 you have ' + fmt(o.bal, o.dec))); op.value = i; sel.appendChild(op); }); }
+    napolni();
+    var amt = el('input', 'sm-in sm-sm'); amt.placeholder = 'Amount'; amt.inputMode = 'decimal';
+    var max = gumb('Max', null, function () {
+      var o = opts[sel.value]; if (o.bal == null) return;
+      if (o.a) { amt.value = (Number(o.bal) / Math.pow(10, o.dec)).toString(); return; }
+      // gas reserve from the base fee (eth_gasPrice on the testnet RPC reports a bogus priority fee)
+      rpc(st.ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getBlockByNumber', params: ['latest', false] }]).then(function (r) {
+        var bl = res(r[0]) || {}, gp = BigInt(bl.baseFeePerGas || '0x0') * 2n + 2000000000n, v = o.bal - gp * 200000n;   // leave gas for this and a few more transactions
+        amt.value = v > 0n ? (Number(v) / 1e18).toString() : '0';
+      });
+    }, !st.acc);
+    var go = gumb('Deposit', 'sm-btn-p', polog, !st.acc);
+    r2.appendChild(sel); r2.appendChild(amt); r2.appendChild(max); r2.appendChild(go); box.appendChild(r2);
+    box.appendChild(el('div', 'sm-stat', st.acc ? 'From your connected wallet ' + kratko(st.acc) + '. Anyone can deposit; only the owners can send it out again.' : 'Connect your wallet (top right) to deposit from it, or send to the address above from any wallet.'));
+    if (st.acc) {
+      var k = [{ jsonrpc: '2.0', id: 0, method: 'eth_getBalance', params: [st.acc, 'latest'] }];
+      d.tokList.forEach(function (t, i) { k.push(klic(i + 1, t.a, S.bal + pa(st.acc))); });
+      rpc(st.ch, k).then(function (r) { opts[0].bal = BigInt(res(r[0]) || '0x0'); d.tokList.forEach(function (t, i) { opts[i + 1].bal = w(res(r[i + 1]), 0); }); var v = sel.value; napolni(); sel.value = v; }, function () {});
+    }
+    function polog() {
+      if (st.busy) return; if (!st.acc) { povezi(); return; }
+      var o = opts[sel.value], v = vNajmanjse(amt.value, o.dec);
+      if (v == null || v <= 0n) { stat('Enter an amount to deposit.', true); return; }
+      if (o.bal != null && v > o.bal) { stat('Amount is larger than your wallet balance.', true); return; }
+      var safe = st.safe, ch = st.ch, opis = 'Deposit ' + amt.value + ' ' + o.k + ' to the Safe ' + kratko(safe);
+      var tx = o.a ? { from: st.acc, to: o.a, data: S.transfer + pa(safe) + p64(v), value: '0x0' } : { from: st.acc, to: safe, data: '0x', value: '0x' + v.toString(16) };
+      st.busy = true; log(opis + ': simulating\u2026');
+      rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_call', params: [tx, 'latest'] }]).then(function (r) {
+        var e = napaka(r[0]);
+        if (e || res(r[0]) == null) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'no result') + ')');
+        if (o.a && res(r[0]) !== '0x' && w(res(r[0]), 0) !== 1n) throw new Error('simulation failed \u2014 the token transfer returned false');
+        log(opis + ': simulation OK, confirm in your wallet', 'ok');
+        return verigaZa(ch);
+      }).then(function () { return eth().request({ method: 'eth_sendTransaction', params: [tx] }); })
+        .then(function (hash) {
+          log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
+          return cakajNa(ch, hash).then(function (rc) {
+            var ok = rc && rc.status === '0x1';
+            log(opis + (ok ? ': confirmed' : ': FAILED on chain'), ok ? 'ok' : 'err', c.tx + hash);
+            if (st.safe === safe && st.ch === ch) nalozi();
+          });
+        }).catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
+        .then(function () { st.busy = false; });
+    }
+  }
+
+  function risi() { risiInfo(); risiDeposit(); risiStake(); risiStart(); risiSafeTok(); risiSend(); risiOwners(); }
 
   function nalozi() {
     var a = $('sm-addr').value.trim();
     if (!jeNaslov(a)) { stat('Enter a Safe address (0x\u2026, 40 hex characters).', true); return; }
     st.safe = a; try { history.replaceState(null, '', '#' + a + (st.ch === 'pls' ? '' : '&' + st.ch)); } catch (e) {}
     stat('Reading the Safe on ' + CH[st.ch].name + '\u2026');
-    ['sm-info', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });
+    ['sm-info', 'sm-deposit', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });
     var zap = st.zap = (st.zap || 0) + 1;   // 16 Dec 2026: ignore results of an older, overlapping load
     preberi().then(function (d) { if (zap !== st.zap) return; st.d = d; stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; stat(e.message || String(e), true); });
   }

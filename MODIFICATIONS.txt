@@ -283,4 +283,8 @@ Change log of the additions
             API is often down, so it uses RPC only: ProxyCreation events of the official Safe 1.3.0 factory
             in about the last year, each confirmed with getOwners.
 
+2026-12-19  Safe Manager 1.6.2: "Deposit to the Safe" card - the Safe address with a Copy button and the
+            chain it is on, and a deposit of the native coin or HEX/HDRN/COM (SAFE on Ethereum) from the
+            connected wallet, simulated first. "Send from the Safe" says so when the Safe is still empty.
+
 Contact: info@stakescreener.com
