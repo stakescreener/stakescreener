@@ -92,6 +92,8 @@
  * the next signing request can be chosen, so several requests can be queued (executed in nonce order). A request whose
  * signature does not match its content now says it was changed after signing; a transfer() on a contract that is not a
  * known token is flagged.
+ * 2.0.9 (20 Dec 2026): the nonce choice for the next signing request is shown in its own box; Activity names the Safe
+ * also for "Signed the request".
  */
 (function () {
   'use strict';
@@ -307,13 +309,14 @@
       var kljuc = st.ch + ':' + st.safe.toLowerCase(), izb = st.nonceIzbira && st.nonceIzbira[kljuc];
       if (izb == null || izb < d.nonce) izb = st.pend && st.pend.ch === st.ch && enako(st.pend.safe, st.safe) && st.pend.nonce >= d.nonce ? st.pend.nonce + 1 : d.nonce;
       (st.nonceIzbira = st.nonceIzbira || {})[kljuc] = izb;
-      var rn = el('label', 'sm-stat'); rn.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap';
-      rn.appendChild(document.createTextNode('Nonce for the next signing request:'));
+      var okv = el('div', 'sm-nonce'), rn = el('label'); rn.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap';   // 2.0.9: easy to see
+      rn.appendChild(el('b', null, 'Nonce for your next signing request'));
       var sn = el('select', 'sm-in'); sn.style.cssText = 'flex:0 0 auto;width:auto';
       for (var k = d.nonce; k <= d.nonce + 5; k++) { var op = el('option', null, k === d.nonce ? k + ' (next to execute)' : k + ' (queued after nonce ' + (k - 1) + ')'); op.value = String(k); if (k === izb) op.selected = true; sn.appendChild(op); }
       sn.addEventListener('change', function () { st.nonceIzbira[kljuc] = Number(sn.value); });
-      rn.appendChild(sn); box.appendChild(rn);
-      box.appendChild(el('div', 'sm-stat', 'Use the next free nonce to prepare several requests in a row; they can only be executed in nonce order. Using a nonce that another request already has makes the two alternatives: only one of them can be executed.'));
+      rn.appendChild(sn); okv.appendChild(rn);
+      okv.appendChild(el('div', 'sm-stat', 'Choose it here before you start an action. Use the next free nonce to prepare several requests in a row; they can only be executed in nonce order. Using a nonce that another request already has makes the two alternatives: only one of them can be executed.'));
+      box.appendChild(okv);
     }
   }
 
@@ -662,7 +665,7 @@
         var zadnji = jaz && !podpisal && n < T && n + 1 >= T, gumbi = [];
         if (jaz && !podpisal) gumbi.push([act.appendChild(gumb(zadnji ? 'Sign only' : 'Sign', zadnji ? null : 'sm-btn-p', function () {   // 2.0.8: the last signer can also only sign and leave execution (and gas) to another owner
           if (st.busy || !dovoli()) return; st.busy = true;
-          verigaZa(p.ch).then(function () { return podpisiP(p); }).then(function () { log('Signed the request (nonce ' + nn + ')', 'ok'); risiPend(); }, function (e) { log('Sign: ' + (e && (e.message || e.code) || e), 'err'); }).then(function () { st.busy = false; });
+          verigaZa(p.ch).then(function () { return podpisiP(p); }).then(function () { log('Signed the request (nonce ' + nn + ') \u2014 Safe ' + kratko(p.safe), 'ok'); risiPend(); }, function (e) { log('Sign: ' + (e && (e.message || e.code) || e), 'err'); }).then(function () { st.busy = false; });
         })), nn < cn]);
         var lahkoIzv = nn === cn && (n >= T || zadnji);
         gumbi.push([act.appendChild(gumb(zadnji ? 'Sign and execute' : 'Execute', 'sm-btn-p', function () { if (dovoli()) izvediPend(p, T); })), !lahkoIzv || !st.acc]);

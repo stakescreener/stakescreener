@@ -357,4 +357,7 @@ Change log of the additions
             signature does not match its content says it was changed after signing; a transfer() on a contract that
             is not a known token is flagged; Activity names the Safe; short addresses use checksum.
 
+2026-12-20  Safe Manager 2.0.9: the nonce choice for the next signing request is shown in its own box; Activity also
+            names the Safe for "Signed the request".
+
 Contact: info@stakescreener.com
