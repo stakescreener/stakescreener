@@ -88,6 +88,10 @@
  * invalid Safe address no longer leaves the previous Safe on the page; a damaged request says so plainly; a request
  * with a used nonce shows only that; another request can be pasted while one is open; owners shown with checksum;
  * Max rounds to 6 decimals; no red text in Owners before anything is typed.
+ * 2.0.8 (20 Dec 2026): the last needed signer can also "Sign only" and leave execution to another owner; the nonce of
+ * the next signing request can be chosen, so several requests can be queued (executed in nonce order). A request whose
+ * signature does not match its content now says it was changed after signing; a transfer() on a contract that is not a
+ * known token is flagged.
  */
 (function () {
   'use strict';
@@ -125,7 +129,7 @@
   function p64(x) { return BigInt(x).toString(16).padStart(64, '0'); }
   function pa(a) { return a.slice(2).toLowerCase().padStart(64, '0'); }
   function w(r, i) { return BigInt('0x' + ((r || '0x').slice(2 + 64 * i, 2 + 64 * (i + 1)) || '0')); }
-  function kratko(a) { return a.slice(0, 6) + '\u2026' + a.slice(-4); }
+  function kratko(a) { a = String(a); if (/^0x[0-9a-fA-F]{40}$/.test(a)) a = checksum(a); return a.slice(0, 6) + '\u2026' + a.slice(-4); }   // 2.0.8: addresses with checksum
   function datum(d) { return new Date(ZAGON + Number(d) * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
   function fmt(v, dec, maks) {
     var n = Number(v) / Math.pow(10, dec);
@@ -299,6 +303,18 @@
     else if (st.walletCh !== c.hex) msg = el('div', 'sm-warn', 'Your wallet is on another network. Actions will ask it to switch to ' + c.name + '.');
     else msg = el('div', 'sm-ok', 'Connected as owner ' + kratko(st.acc) + ' \u2014 each action is one transaction confirmed in your wallet.');
     box.appendChild(msg);
+    if (d.threshold !== 1 && jazLastnik()) {   // 2.0.8: queue requests - choose the nonce of the next signing request
+      var kljuc = st.ch + ':' + st.safe.toLowerCase(), izb = st.nonceIzbira && st.nonceIzbira[kljuc];
+      if (izb == null || izb < d.nonce) izb = st.pend && st.pend.ch === st.ch && enako(st.pend.safe, st.safe) && st.pend.nonce >= d.nonce ? st.pend.nonce + 1 : d.nonce;
+      (st.nonceIzbira = st.nonceIzbira || {})[kljuc] = izb;
+      var rn = el('label', 'sm-stat'); rn.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap';
+      rn.appendChild(document.createTextNode('Nonce for the next signing request:'));
+      var sn = el('select', 'sm-in'); sn.style.cssText = 'flex:0 0 auto;width:auto';
+      for (var k = d.nonce; k <= d.nonce + 5; k++) { var op = el('option', null, k === d.nonce ? k + ' (next to execute)' : k + ' (queued after nonce ' + (k - 1) + ')'); op.value = String(k); if (k === izb) op.selected = true; sn.appendChild(op); }
+      sn.addEventListener('change', function () { st.nonceIzbira[kljuc] = Number(sn.value); });
+      rn.appendChild(sn); box.appendChild(rn);
+      box.appendChild(el('div', 'sm-stat', 'Use the next free nonce to prepare several requests in a row; they can only be executed in nonce order. Using a nonce that another request already has makes the two alternatives: only one of them can be executed.'));
+    }
   }
 
   function kopiraj(b, txt) {   // 2.0.3: copy with a visible confirmation on the button
@@ -487,7 +503,7 @@
           log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
           return cakajNa(ch, hash, preveri).then(function (rc) {
             var ok = rc && rc.status === '0x1';
-            log(opis + (ok ? (rc.zamenjana ? ': confirmed (the Safe balance went up; your wallet replaced the transaction)' : ': confirmed') : !rc ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
+            log(opis + (ok ? (rc.zamenjana ? ': confirmed (the Safe balance went up; your wallet may have replaced or sped up the transaction)' : ': confirmed') : !rc ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
             if (st.safe === safe && st.ch === ch) nalozi();
           });
         }).catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
@@ -535,12 +551,13 @@
   function zacniPodpis(to, value, data, opis, op) {
     if (st.busy) return; if (!st.acc) { povezi(); return; }
     if (!jazLastnik()) { stat('The connected wallet is not an owner of this Safe on ' + CH[st.ch].name + '.', true); return; }
-    var p = { ch: st.ch, safe: st.safe.toLowerCase(), to: to.toLowerCase(), value: BigInt(value || 0), data: data || '0x', op: op || 0, nonce: st.d.nonce, sigs: [] };
+    var nz = st.nonceIzbira && st.nonceIzbira[st.ch + ':' + st.safe.toLowerCase()];   // 2.0.8: chosen nonce (queue)
+    var p = { ch: st.ch, safe: st.safe.toLowerCase(), to: to.toLowerCase(), value: BigInt(value || 0), data: data || '0x', op: op || 0, nonce: nz != null && nz >= st.d.nonce ? nz : st.d.nonce, sigs: [] };
     st.busy = true; log(opis + ': checking\u2026');
     var pre = op ? Promise.resolve() : rpc(p.ch, [klic(0, to, p.data, p.safe)]).then(function (r) { var e = napaka(r[0]); if (e) throw new Error('the action would fail \u2014 nothing was signed (' + e + ')'); });
     pre.then(function () { return verigaZa(p.ch); })
       .then(function () { log(opis + ': sign it in your wallet (no gas, nothing is sent)', 'ok'); return podpisiP(p); })
-      .then(function () { st.pend = p; log(opis + ': signed \u2014 pass the signing request to the other owners', 'ok'); risiPend(); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} })
+      .then(function () { st.pend = p; if (st.nonceIzbira) st.nonceIzbira[p.ch + ':' + p.safe] = p.nonce + 1; if (dOk()) risiInfo(); log(opis + ': signed (nonce ' + p.nonce + ') \u2014 pass the signing request to the other owners', 'ok'); risiPend(); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} })
       .catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
       .then(function () { st.busy = false; });
   }
@@ -621,9 +638,10 @@
         if (st.pend !== p) return;
         // 2.0.2: drop a signature from the request only when ecrecover answered with another address;
         // count each owner once; a missing RPC answer keeps the signature but does not count it
-        var veljavni = [], videni = {};
-        p.sigs = p.sigs.filter(function (x, i) { var rr = res(r2[i]); if (!rr) return true; var who = naslovIz(rr); if (!enako(who, x.o)) return false;
-          if (d.owners.some(function (o) { return enako(o, who); }) && !videni[who.toLowerCase()]) { videni[who.toLowerCase()] = 1; veljavni.push(x); } return true; });
+        var veljavni = [], videni = {}, neujem = [], tuji = [], dvojni = [];
+        p.sigs = p.sigs.filter(function (x, i) { var rr = res(r2[i]); if (!rr) return true; var who = naslovIz(rr); if (!enako(who, x.o)) { neujem.push(x.o); return false; }
+          if (!d.owners.some(function (o) { return enako(o, who); })) tuji.push(who);
+          else if (videni[who.toLowerCase()]) dvojni.push(who); else { videni[who.toLowerCase()] = 1; veljavni.push(x); } return true; });
         var dvojniki = {}; p.sigs = p.sigs.filter(function (x) { var k = x.o.toLowerCase(); if (dvojniki[k]) return false; dvojniki[k] = 1; return true; });
         p.ok = veljavni;
         var T = d.threshold, n = veljavni.length, jaz = jazLastnik(), podpisal = jaz && veljavni.some(function (x) { return enako(x.o, st.acc); });
@@ -636,9 +654,13 @@
           drugaZahteva(); return;
         }
         lst.appendChild(el('div', 'sm-k', 'Signatures: ' + n + ' of ' + T + ' needed'));
+        // 2.0.8: say why a signature does not count
+        if (neujem.length) lst.appendChild(el('div', 'sm-warn', '\u26a0 ' + neujem.length + (neujem.length === 1 ? ' signature in this request does' : ' signatures in this request do') + ' not match its content (' + neujem.map(kratko).join(', ') + '). The request was changed after it was signed, or the signature is damaged. Ask the owner to send the request again; do not rely on what is shown here.'));
+        if (tuji.length) lst.appendChild(el('div', 'sm-warn', tuji.length + (tuji.length === 1 ? ' signature is' : ' signatures are') + ' from an address that is not an owner of this Safe (' + tuji.map(kratko).join(', ') + ') and does not count.'));
+        if (dvojni.length) lst.appendChild(el('div', 'sm-stat', 'A duplicate signature from ' + dvojni.map(kratko).join(', ') + ' was ignored.'));
         d.owners.forEach(function (o) { var s = veljavni.some(function (x) { return enako(x.o, o); }); lst.appendChild(el('div', s ? 'sm-chk ok' : 'sm-chk', (s ? '\u2713 ' : '\u2014 ') + checksum(o) + (enako(o, st.acc) ? '  \u2190 connected' : ''))); });
         var zadnji = jaz && !podpisal && n < T && n + 1 >= T, gumbi = [];
-        if (jaz && !podpisal && n + 1 < T) gumbi.push([act.appendChild(gumb('Sign', 'sm-btn-p', function () {
+        if (jaz && !podpisal) gumbi.push([act.appendChild(gumb(zadnji ? 'Sign only' : 'Sign', zadnji ? null : 'sm-btn-p', function () {   // 2.0.8: the last signer can also only sign and leave execution (and gas) to another owner
           if (st.busy || !dovoli()) return; st.busy = true;
           verigaZa(p.ch).then(function () { return podpisiP(p); }).then(function () { log('Signed the request (nonce ' + nn + ')', 'ok'); risiPend(); }, function (e) { log('Sign: ' + (e && (e.message || e.code) || e), 'err'); }).then(function () { st.busy = false; });
         })), nn < cn]);
@@ -670,7 +692,7 @@
     if (sigs.length < T && jaz && !sigs.some(function (x) { return enako(x.o, st.acc); })) sigs.push({ o: st.acc.toLowerCase(), s: '0x' + pa(st.acc) + p64(0) + '01' });   // approved by the sender
     if (sigs.length < T) return;
     sigs.sort(function (a, b) { var x = BigInt(a.o), y = BigInt(b.o); return x < y ? -1 : x > y ? 1 : 0; });
-    var ex = execSig(p, '0x' + sigs.slice(0, T).map(function (x) { return x.s.slice(2); }).join('')), c = CH[p.ch], opis = 'Execute: ' + opisi(p.ch, p.to, p.value, p.data, p.op);
+    var ex = execSig(p, '0x' + sigs.slice(0, T).map(function (x) { return x.s.slice(2); }).join('')), c = CH[p.ch], opis = 'Execute: ' + opisi(p.ch, p.to, p.value, p.data, p.op) + ' \u2014 Safe ' + kratko(p.safe);
     st.busy = true; log(opis + ': simulating\u2026'); var sh = null;
     rpc(p.ch, [klic(0, p.safe, ex, st.acc), hashKlic(1, p)]).then(function (r) {
       sh = res(r[1]) || null; var e = napaka(r[0]); if (e || !(res(r[0]) && w(res(r[0]), 0) === 1n)) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'execTransaction returned false') + ')');
@@ -790,7 +812,7 @@
     var arg = function (i) { return '0x' + d.slice(10 + 64 * i, 10 + 64 * (i + 1)); };
     var s;
     if (d === '0x' || d === '') s = 'Send ' + fmt(v, 18) + ' ' + c.sym + ' to ' + kratko(to);
-    else if (sel === S.transfer) s = 'Send ' + (tok ? fmt(w(d.replace(/^0x.{8}/, '0x'), 1), tok.dec) + ' ' + tok.k : 'tokens (' + kratko(to) + ')') + ' to ' + kratko(naslovIz(arg(0)));
+    else if (sel === S.transfer) s = tok ? 'Send ' + fmt(w(d.replace(/^0x.{8}/, '0x'), 1), tok.dec) + ' ' + tok.k + ' to ' + kratko(naslovIz(arg(0))) : '\u26a0 transfer() on ' + kratko(to) + ', which is not a token this page knows: amount ' + BigInt(arg(1)) + ' (raw units) to ' + kratko(naslovIz(arg(0)));   // 2.0.8
     else if (sel === S.stakeEnd && t === HEX) s = 'End HEX stake #' + BigInt(arg(1));
     else if (sel === S.stakeStart && t === HEX) s = 'Start HEX stake: ' + fmt(BigInt(arg(0)), 8) + ' HEX for ' + BigInt(arg(1)) + ' days';
     else if (sel === S.mintNative) s = 'Mint HDRN (stake #' + BigInt(arg(1)) + ')';
@@ -932,7 +954,8 @@
       .catch(function (e) { stat('Wallet: ' + (e && e.message || e), true); });
   }
   function osveziAcc() {
-    $('sm-acc').textContent = st.acc ? kratko(st.acc) + ' \u00b7 ' + (st.walletCh === '0x171' ? 'PulseChain' : st.walletCh === '0x1' ? 'Ethereum' : st.walletCh === '0x3af' ? 'PulseChain testnet' : 'chain ' + parseInt(st.walletCh, 16)) : '';
+    var imeVer = st.walletCh === '0x171' ? 'PulseChain' : st.walletCh === '0x1' ? 'Ethereum' : st.walletCh === '0x3af' ? 'PulseChain testnet' : st.walletCh ? 'chain ' + parseInt(st.walletCh, 16) : '';   // 2.0.8: no "chain NaN" before the chain is known
+    $('sm-acc').textContent = st.acc ? kratko(st.acc) + (imeVer ? ' \u00b7 ' + imeVer : '') : '';
     $('sm-connect').textContent = st.acc ? 'Connected' : 'Connect wallet';
     if (st.acc && $('sm-fown') && !$('sm-fown').value) $('sm-fown').value = st.acc;
     if (st.osveziCreate) st.osveziCreate();
@@ -943,6 +966,7 @@
     if (st.busy) return;
     if (!st.acc) { povezi(); return; }
     if (!jazLastnik()) { stat('The connected wallet is not an owner of this Safe on ' + CH[st.ch].name + '.', true); return; }
+    opis = opis + ' \u2014 Safe ' + kratko(st.safe);   // 2.0.8: which Safe, in Activity
     if (st.d.threshold !== 1) { zacniPodpis(to, value, data, opis, op); return; }   // 2.0.0: collect signatures
     st.busy = true;
     var ch = st.ch, safe = st.safe, c = CH[ch], ex = execData(to, value, data, st.acc, op);   // 2.0.2: chain and Safe fixed for this action
@@ -1380,7 +1404,11 @@
         rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getTransactionReceipt', params: [hash] }]).then(function (r) {
           var rc = res(r[0]); if (rc) { ok(rc); return; }
           if (!preveri) { naprej(); return; }
-          preveri().then(function (da) { if (da) ok({ status: '0x1', logs: [], zamenjana: true }); else naprej(); }, naprej);
+          // 2.0.8: the result may be visible on one RPC node before the receipt is - ask for the receipt once more
+          preveri().then(function (da) {
+            if (!da) { naprej(); return; }
+            rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getTransactionReceipt', params: [hash] }]).then(function (r2) { var rc2 = res(r2[0]); ok(rc2 || { status: '0x1', logs: [], zamenjana: true }); }, function () { ok({ status: '0x1', logs: [], zamenjana: true }); });
+          }, naprej);
         }, naprej);
       }
       poll();
@@ -1487,7 +1515,7 @@
         return cakajNa(ch, hash, preveri).then(function (rc) {
           var ok = rc && rc.status === '0x1', ustvarjen = null;
           if (ok) (rc.logs || []).forEach(function (l) { if (enako(l.address, SF.factory) && l.topics && l.topics[0] === SF.evCreate) ustvarjen = checksum('0x' + l.data.slice(26, 66)); });
-          log(opis + (ok ? ': confirmed \u2014 ' + (ustvarjen || naslov) + (rc.zamenjana ? ' (your wallet replaced the transaction)' : '') : !rc ? NEPOTRJENO.replace('Press Load to check.', 'Check the address ' + naslov + ' with Load later.') : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
+          log(opis + (ok ? ': confirmed \u2014 ' + (ustvarjen || naslov) + (rc.zamenjana ? ' (found on chain by its result; your wallet may have replaced or sped up the transaction)' : '') : !rc ? NEPOTRJENO.replace('Press Load to check.', 'Check the address ' + naslov + ' with Load later.') : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
           if (ok) {
             var a = ustvarjen || naslov; cr.last = { ow: p.ow, T: p.T, salt: salt };
             rez.appendChild(el('div', 'sm-ok', 'New Safe created on ' + c.name + ': ' + a));
