@@ -86,3 +86,4 @@ table.sm-t{width:100%;border-collapse:collapse;font-size:13.5px}
 .sm-chk{font-size:13px;line-height:1.6;margin:3px 0}.sm-chk.ok{color:#5eead4}.sm-chk.warn{color:#f5c26b}
 .sm-good{color:#5eead4}.sm-bad{color:#ff8fa3}
 #sm-hist .sm-t td:nth-child(2),#sm-hist .sm-t th:nth-child(2){text-align:left}
+.sm-batch{margin-top:16px;padding-top:12px;border-top:1px solid #241e44}.sm-brow{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:6px 0;font-size:13px}.sm-bchk{color:#cfcce4;cursor:pointer}.sm-bees{color:#ff8fa3}

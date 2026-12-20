@@ -60,6 +60,10 @@
  * 1.8.0 (20 Dec 2026): Security check (official singleton and fallback handler, modules, guard, 1-of-N warning)
  * and a read-only History of the Safe's executed transactions, described in plain words (PulseChain: explorer +
  * receipts; Ethereum: Safe Transaction Service; testnet: the Safe's own events).
+ *
+ * 1.9.0 (20 Dec 2026): Batch - several stake actions (mint HDRN, mint COM, end) in one Safe transaction through the
+ * official MultiSendCallOnly 1.3.0 (delegatecall, plain calls only), simulated as a whole first. History decodes
+ * MultiSend batches and flags a DELEGATECALL to anything but the official MultiSend contracts.
  */
 (function () {
   'use strict';
@@ -170,13 +174,13 @@
   }
 
   /* ---------- Safe transaction ---------- */
-  function execData(to, value, data, owner) {
+  function execData(to, value, data, owner, op) {
     var body = (data || '0x').slice(2), len = body.length / 2;
     var padded = body + '0'.repeat((64 - (body.length % 64)) % 64);
     var sig = pa(owner) + p64(0) + '01';
     var sigPad = sig + '0'.repeat((64 - (sig.length % 64)) % 64);
     var dataOff = 10 * 32, sigOff = dataOff + 32 + padded.length / 2;
-    return S.exec + pa(to) + p64(value || 0) + p64(dataOff) + p64(0) + p64(0) + p64(0) + p64(0) + pa(ZERO) + pa(ZERO) + p64(sigOff) +
+    return S.exec + pa(to) + p64(value || 0) + p64(dataOff) + p64(op || 0) + p64(0) + p64(0) + p64(0) + pa(ZERO) + pa(ZERO) + p64(sigOff) +
       p64(len) + padded + p64(65) + sigPad;
   }
 
@@ -296,6 +300,7 @@
       tb.appendChild(r);
     });
     t.appendChild(tb); tw.appendChild(t); box.appendChild(tw);
+    risiBatch(box);
     box.appendChild(el('div', 'sm-stat', 'Value now = principal + yield to date. HDRN and COM buttons appear active only when the contract simulation says the mint would succeed. Communis bonuses follow the Communis rules (start bonus \u2265180 days; end bonus within 37 days after the end date). Mint COM before ending a stake.'));
   }
 
@@ -448,6 +453,71 @@
   }
 
 
+  /* ---------- 1.9.0: batch - several stake actions in one transaction ---------- */
+  // The Safe delegatecalls the official MultiSendCallOnly 1.3.0 contract (same address on every chain here), which can
+  // only make plain CALLs. Mints go first (HDRN and COM need the stake still running), then the stake ends from the
+  // highest index down (HEX moves the last stake into a freed slot, so lower indexes stay valid).
+  var MULTI = { callOnly: '0x40a2accbd92bca938b02010e17a5b8929b49130d', full: '0xa238cbeb142c10ef7ad8442c6d1f9e89e07e7761', sel: '0x8d80ff0a' };
+  function multiData(klici) {   // [{to, value, data}] -> multiSend(bytes) calldata
+    var b = klici.map(function (k) { var d = (k.data || '0x').slice(2); return '00' + k.to.slice(2).toLowerCase() + p64(k.value || 0) + p64(d.length / 2) + d; }).join('');
+    return MULTI.sel + p64(32) + p64(b.length / 2) + b + '0'.repeat((64 - (b.length % 64)) % 64);
+  }
+  function razberiMulti(data) {   // multiSend calldata -> [{op, to, value, data}]
+    var h = String(data).slice(10), off = parseInt(h.slice(0, 64), 16) * 2, len = parseInt(h.slice(off, off + 64), 16) * 2, b = h.slice(off + 64, off + 64 + len), out = [], i = 0;
+    while (i < b.length && out.length < 50) {
+      var op = parseInt(b.substr(i, 2), 16), to = '0x' + b.substr(i + 2, 40), v = BigInt('0x' + b.substr(i + 42, 64)), l = parseInt(b.substr(i + 106, 64), 16) * 2;
+      out.push({ op: op, to: to, value: v, data: '0x' + b.substr(i + 170, l) }); i += 170 + l;
+    }
+    return out;
+  }
+  function risiBatch(box) {
+    var d = st.d, ok = jazLastnik() && d.threshold === 1, izb = [];
+    var moznosti = 0; d.stakes.forEach(function (s) { moznosti += 1 + (s.hdrn > 0n ? 1 : 0) + (s.comS ? 1 : 0) + (s.comE ? 1 : 0); });
+    if (moznosti < 2) return;
+    var bx = el('div', 'sm-batch'); bx.appendChild(el('div', 'sm-lbl', 'Batch \u2014 several actions in one transaction'));
+    d.stakes.forEach(function (s) {
+      var vr = el('div', 'sm-brow'); vr.appendChild(el('b', null, '#' + s.id));
+      function cb(txt, kind, cls) {
+        var l = el('label', 'sm-bchk' + (cls ? ' ' + cls : '')), c = el('input'); c.type = 'checkbox'; c.disabled = !ok;
+        c.addEventListener('change', function () { if (c.checked) izb.push({ s: s, kind: kind }); else izb = izb.filter(function (x) { return !(x.s === s && x.kind === kind); }); povzetek(); });
+        l.appendChild(c); l.appendChild(document.createTextNode(' ' + txt)); vr.appendChild(l);
+      }
+      if (s.hdrn > 0n) cb('Mint HDRN', 'hdrn');
+      if (s.comS) cb('Mint COM start bonus', 'comS');
+      if (s.comE) cb('Mint COM end bonus', 'comE');
+      cb(s.end.early ? 'Emergency end (penalty ' + fmt(s.end.penalty, 8) + ' HEX)' : 'End stake', 'end', s.end.early ? 'sm-bees' : null);
+      bx.appendChild(vr);
+    });
+    var pov = el('div', 'sm-stat'), potrdi = el('label', 'sm-stat sm-bees'), chk = el('input'); chk.type = 'checkbox'; potrdi.appendChild(chk); potrdi.hidden = true;
+    var potTxt = document.createTextNode(''); potrdi.appendChild(potTxt); chk.addEventListener('change', povzetek);
+    var go = gumb('Review and send batch', 'sm-btn-p', poslji, true);
+    var r = el('div', 'sm-acts'); r.style.marginTop = '8px'; r.appendChild(go);
+    bx.appendChild(pov); bx.appendChild(potrdi); bx.appendChild(r);
+    bx.appendChild(el('div', 'sm-stat', 'All selected actions go in one Safe transaction through the official MultiSendCallOnly 1.3.0 contract (it can only make plain calls). Mints run first, then the stakes end. The whole batch is simulated first; if any part would fail, nothing is sent.'));
+    box.appendChild(bx);
+    function vrsta() {
+      var mint = izb.filter(function (x) { return x.kind !== 'end'; }), konec = izb.filter(function (x) { return x.kind === 'end'; });
+      konec.sort(function (a, b) { return b.s.idx - a.s.idx; });
+      return mint.concat(konec).map(function (x) {
+        var s = x.s;
+        if (x.kind === 'hdrn') return { to: HDRN, data: S.mintNative + p64(s.idx) + p64(s.id), t: 'Mint HDRN #' + s.id };
+        if (x.kind === 'comS') return { to: COM, data: S.mintStart + p64(s.idx) + p64(s.id) + p64(0) + pa(st.safe) + p64(0), t: 'Mint COM start #' + s.id };
+        if (x.kind === 'comE') return { to: COM, data: S.mintEnd + p64(s.idx) + p64(s.id) + pa(st.safe) + p64(0), t: 'Mint COM end #' + s.id };
+        return { to: HEX, data: S.stakeEnd + p64(s.idx) + p64(s.id), t: (s.end.early ? 'Emergency end #' : 'End stake #') + s.id };
+      });
+    }
+    function povzetek() {
+      var l = vrsta(), ees = izb.filter(function (x) { return x.kind === 'end' && x.s.end.early; });
+      var kazen = ees.reduce(function (a, x) { return a + x.s.end.penalty; }, 0n);
+      pov.textContent = l.length ? l.length + ' action' + (l.length === 1 ? '' : 's') + ', in this order: ' + l.map(function (x) { return x.t; }).join(' \u2192 ') : 'Select at least two actions.';
+      potrdi.hidden = !ees.length; if (!ees.length) chk.checked = false;
+      potTxt.nodeValue = ' I accept ending ' + ees.length + ' stake' + (ees.length === 1 ? '' : 's') + ' early; HEX keeps a penalty of about ' + fmt(kazen, 8) + ' HEX.';
+      go.disabled = !ok || l.length < 2 || (ees.length > 0 && !chk.checked);
+    }
+    function poslji() { var l = vrsta(); if (l.length < 2) return; izvedi(MULTI.callOnly, 0n, multiData(l), 'Batch: ' + l.map(function (x) { return x.t; }).join(', '), 1); }
+    povzetek();
+  }
+
   /* ---------- 1.8.0: security check + transaction history (read-only) ---------- */
   var SEC = {
     singletons: ['0xd9db270c1b5e3bd161e8c8503c55ceabee709552', '0x3e5c63644e683549055b9be8653de26e0b4cd36e'],
@@ -491,6 +561,10 @@
     else if (sel === S.stakeEnd && t === HEX) s = 'End HEX stake #' + BigInt(arg(1));
     else if (sel === S.stakeStart && t === HEX) s = 'Start HEX stake: ' + fmt(BigInt(arg(0)), 8) + ' HEX for ' + BigInt(arg(1)) + ' days';
     else if (sel === S.mintNative) s = 'Mint HDRN (stake #' + BigInt(arg(1)) + ')';
+    else if (sel === '0x7de7edef') s = SEC.singletons.indexOf(naslovIz(arg(0))) >= 0 ? 'Upgrade the Safe contract to the official Safe 1.3.0' : '\u26a0 Change the Safe contract to ' + kratko(naslovIz(arg(0)));
+    else if (sel === '0xbd86e508') s = 'Set SafeDAO voting delegate to ' + kratko(naslovIz(arg(1)));
+    else if (sel === '0xbf6213e4') s = 'Redeem SAFE airdrop allocation';
+    else if (sel === '0x0087b83f') s = 'Claim SAFE tokens to ' + kratko(naslovIz(arg(1)));
     else if (sel === '0xb488dbc6') s = 'Claim HDRN (stake #' + BigInt(arg(1)) + ')';
     else if (sel === '0x3d13f874') s = 'Claim (airdrop) from ' + kratko(to);
     else if (sel === S.mintStart || sel === S.mintEnd) s = 'Mint COM (' + (sel === S.mintStart ? 'start' : 'end') + ' bonus, stake #' + BigInt(arg(1)) + ')';
@@ -502,11 +576,11 @@
     else if (sel === '0x610b5925') s = '\u26a0 Enable MODULE ' + kratko(naslovIz(arg(0)));
     else if (sel === '0xe19a9dd9') s = '\u26a0 Set GUARD ' + kratko(naslovIz(arg(0)));
     else if (sel === '0xf08a0323') s = 'Set fallback handler ' + kratko(naslovIz(arg(0)));
-    else if (sel === '0x8d80ff0a') s = 'Batch (MultiSend) of several actions';
+    else if (sel === '0x8d80ff0a') { try { var pod = razberiMulti(d); s = 'Batch: ' + pod.map(function (x) { return (x.op === 1 ? '\u26a0 DELEGATECALL ' : '') + opisi(ch, x.to, x.value, x.data, 0); }).join('; '); } catch (e) { s = 'Batch (MultiSend) of several actions'; } }
     else if (sel === '0x095ea7b3') s = 'Approve ' + (tok ? tok.k : kratko(to)) + ' spending by ' + kratko(naslovIz(arg(0)));
     else s = 'Call ' + sel + ' on ' + kratko(to);
     if (v > 0n && d !== '0x' && d !== '') s += ' (+ ' + fmt(v, 18) + ' ' + c.sym + ')';
-    if (Number(op) === 1 && sel !== '0x8d80ff0a') s = '\u26a0 DELEGATECALL: ' + s;
+    if (Number(op) === 1 && !(sel === '0x8d80ff0a' && (t === MULTI.callOnly || t === MULTI.full))) s = '\u26a0 DELEGATECALL to ' + kratko(to) + ': ' + s;
     return s;
   }
   function razberiExec(input) {   // execTransaction calldata -> to, value, data, operation
@@ -627,18 +701,18 @@
   }
   function zamenjajVerigo() { return verigaZa(st.ch); }
 
-  function izvedi(to, value, data, opis) {
+  function izvedi(to, value, data, opis, op) {
     if (st.busy) return;
     if (!st.acc) { povezi(); return; }
     if (!jazLastnik()) { stat('The connected wallet is not an owner of this Safe on ' + CH[st.ch].name + '.', true); return; }
     if (st.d.threshold !== 1) { stat('This Safe needs more than one signature.', true); return; }
     st.busy = true;
-    var c = CH[st.ch], ex = execData(to, value, data, st.acc);
+    var c = CH[st.ch], ex = execData(to, value, data, st.acc, op);
     log(opis + ': simulating\u2026');
     rpc(st.ch, [klic(0, st.safe, ex, st.acc), klic(1, to, data, st.safe)]).then(function (r) {
       var napE = napaka(r[0]), ok = res(r[0]) && w(res(r[0]), 0) === 1n;
       if (napE || !ok) {
-        var inner = napaka(r[1]);
+        var inner = op ? null : napaka(r[1]);   // a direct call says nothing for a delegatecall batch
         throw new Error('simulation failed \u2014 nothing was sent (' + (inner || napE || 'execTransaction returned false') + ')');
       }
       log(opis + ': simulation OK, confirm in your wallet', 'ok');

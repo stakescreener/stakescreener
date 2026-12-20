@@ -307,4 +307,11 @@ Change log of the additions
             the full history); Ethereum: Safe Transaction Service; testnet: the Safe's own events. The history
             loads only when you ask for it.
 
+2026-12-20  Safe Manager 1.9.0: Batch - several stake actions (mint HDRN, mint COM, end or emergency end) in one
+            Safe transaction through the official MultiSendCallOnly 1.3.0 contract (plain calls only). Mints run
+            first, then the stakes end from the highest index down; an emergency end needs an explicit
+            confirmation with the total penalty; the whole batch is simulated first. History decodes MultiSend
+            batches, Safe contract upgrades and SafeDAO calls, and flags a DELEGATECALL to anything but the
+            official MultiSend contracts.
+
 Contact: info@stakescreener.com
