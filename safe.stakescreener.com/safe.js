@@ -56,6 +56,10 @@
  *
  * 1.7.0 (20 Dec 2026): in the local package only (127.0.0.1 / localhost) you can set your own PulseChain RPC, e.g.
  * PulseChain Lite RPC; it is checked (chain id 369), tried first, and the public RPCs remain the fallback.
+ *
+ * 1.8.0 (20 Dec 2026): Security check (official singleton and fallback handler, modules, guard, 1-of-N warning)
+ * and a read-only History of the Safe's executed transactions, described in plain words (PulseChain: explorer +
+ * receipts; Ethereum: Safe Transaction Service; testnet: the Safe's own events).
  */
 (function () {
   'use strict';
@@ -443,14 +447,160 @@
     }
   }
 
-  function risi() { risiInfo(); risiDeposit(); risiStake(); risiStart(); risiSafeTok(); risiSend(); risiOwners(); }
+
+  /* ---------- 1.8.0: security check + transaction history (read-only) ---------- */
+  var SEC = {
+    singletons: ['0xd9db270c1b5e3bd161e8c8503c55ceabee709552', '0x3e5c63644e683549055b9be8653de26e0b4cd36e'],
+    fallback: '0xf48f2b2d2a534e402487b3ee7c18c33aec0fe5e4',
+    slotFallback: '0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5',
+    slotGuard: '0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8',
+    modules: '0xcc2f8452', okEv: '0x442e715f626346e8c54381002da614f62bee8d27386535b2521ec8540898556e',
+    failEv: '0x23428b18acfb3ea64b08dc0c1d296ea9c09702c09083ca5272e64d115b687d23'
+  };
+  function naslovIz(word) { return '0x' + String(word || '').slice(-40).toLowerCase(); }
+  function risiVarnost() {
+    var box = $('sm-sec'), ch = st.ch, a = st.safe; box.hidden = false; box.textContent = '';
+    box.appendChild(el('div', 'sm-lbl', 'Security check \u2014 ' + CH[ch].name));
+    var lst = el('div'); box.appendChild(lst); lst.appendChild(el('div', 'sm-stat', 'Reading\u2026'));
+    rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getStorageAt', params: [a, '0x0', 'latest'] },
+      { jsonrpc: '2.0', id: 1, method: 'eth_getStorageAt', params: [a, SEC.slotFallback, 'latest'] },
+      { jsonrpc: '2.0', id: 2, method: 'eth_getStorageAt', params: [a, SEC.slotGuard, 'latest'] },
+      klic(3, a, SEC.modules + pa(SENTINEL) + p64(20))]).then(function (r) {
+      if (st.safe !== a || st.ch !== ch) return;
+      lst.textContent = '';
+      var sing = naslovIz(res(r[0])), fb = naslovIz(res(r[1])), gd = naslovIz(res(r[2])), mr = res(r[3]), mods = [];
+      if (mr && mr.length >= 194) { var off = Number(w(mr, 0)) / 32, n = Number(w(mr, off)); for (var i = 0; i < n && i < 20; i++) mods.push(naslovIz(mr.slice(2 + 64 * (off + 1 + i), 2 + 64 * (off + 2 + i)))); }
+      var vrst = [];
+      vrst.push(SEC.singletons.indexOf(sing) >= 0 ? ['ok', 'Contract: official Safe ' + st.d.version + (sing === SEC.singletons[1] ? ' (L2)' : '') + ' singleton'] : ['warn', 'Contract: NOT the official Safe 1.3.0 singleton (' + sing + '). Be careful: the Safe may behave differently.']);
+      vrst.push(fb === SEC.fallback ? ['ok', 'Fallback handler: official CompatibilityFallbackHandler'] : enako(fb, ZERO) ? ['ok', 'Fallback handler: none'] : ['warn', 'Fallback handler: not the official one (' + fb + '). It answers calls the Safe itself does not know.']);
+      vrst.push(!mods.length ? ['ok', 'Modules: none \u2014 only the owners can move funds'] : ['warn', 'Modules: ' + mods.join(', ') + ' \u2014 a module can move funds WITHOUT the owners\u2019 signatures. Remove it unless you know exactly what it is.']);
+      vrst.push(enako(gd, ZERO) ? ['ok', 'Guard: none'] : ['warn', 'Guard: ' + gd + ' \u2014 a guard checks (and can block) every transaction of this Safe.']);
+      vrst.push(st.d.threshold === 1 && st.d.owners.length > 1 ? ['warn', 'Signatures: 1 of ' + st.d.owners.length + ' \u2014 each owner alone can move everything. Make sure you know and control all of them.'] : ['ok', 'Signatures: ' + st.d.threshold + ' of ' + st.d.owners.length]);
+      vrst.forEach(function (v) { lst.appendChild(el('div', v[0] === 'ok' ? 'sm-chk ok' : 'sm-chk warn', (v[0] === 'ok' ? '\u2713 ' : '\u26a0 ') + v[1])); });
+    }, function (e) { lst.textContent = 'Could not read: ' + (e.message || e); });
+  }
+
+  // describe a Safe transaction (to, value, data, operation) in plain words
+  function opisi(ch, to, value, data, op) {
+    var c = CH[ch], d = String(data || '0x').toLowerCase(), sel = d.slice(0, 10), v = BigInt(value || 0), t = String(to || '').toLowerCase();
+    var tok = tokZa(ch).filter(function (x) { return x.a.toLowerCase() === t; })[0];
+    var arg = function (i) { return '0x' + d.slice(10 + 64 * i, 10 + 64 * (i + 1)); };
+    var s;
+    if (d === '0x' || d === '') s = 'Send ' + fmt(v, 18) + ' ' + c.sym + ' to ' + kratko(to);
+    else if (sel === S.transfer) s = 'Send ' + (tok ? fmt(w(d.replace(/^0x.{8}/, '0x'), 1), tok.dec) + ' ' + tok.k : 'tokens (' + kratko(to) + ')') + ' to ' + kratko(naslovIz(arg(0)));
+    else if (sel === S.stakeEnd && t === HEX) s = 'End HEX stake #' + BigInt(arg(1));
+    else if (sel === S.stakeStart && t === HEX) s = 'Start HEX stake: ' + fmt(BigInt(arg(0)), 8) + ' HEX for ' + BigInt(arg(1)) + ' days';
+    else if (sel === S.mintNative) s = 'Mint HDRN (stake #' + BigInt(arg(1)) + ')';
+    else if (sel === '0xb488dbc6') s = 'Claim HDRN (stake #' + BigInt(arg(1)) + ')';
+    else if (sel === '0x3d13f874') s = 'Claim (airdrop) from ' + kratko(to);
+    else if (sel === S.mintStart || sel === S.mintEnd) s = 'Mint COM (' + (sel === S.mintStart ? 'start' : 'end') + ' bonus, stake #' + BigInt(arg(1)) + ')';
+    else if (sel === SV.claim) s = 'Claim SAFE tokens to ' + kratko(naslovIz(arg(1)));
+    else if (sel === '0x0d582f13') s = 'Add owner ' + kratko(naslovIz(arg(0))) + ', signatures ' + BigInt(arg(1));
+    else if (sel === '0xf8dc5dd9') s = 'Remove owner ' + kratko(naslovIz(arg(1))) + ', signatures ' + BigInt(arg(2));
+    else if (sel === '0xe318b52b') s = 'Replace owner ' + kratko(naslovIz(arg(1))) + ' with ' + kratko(naslovIz(arg(2)));
+    else if (sel === '0x694e80c3') s = 'Change signatures needed to ' + BigInt(arg(0));
+    else if (sel === '0x610b5925') s = '\u26a0 Enable MODULE ' + kratko(naslovIz(arg(0)));
+    else if (sel === '0xe19a9dd9') s = '\u26a0 Set GUARD ' + kratko(naslovIz(arg(0)));
+    else if (sel === '0xf08a0323') s = 'Set fallback handler ' + kratko(naslovIz(arg(0)));
+    else if (sel === '0x8d80ff0a') s = 'Batch (MultiSend) of several actions';
+    else if (sel === '0x095ea7b3') s = 'Approve ' + (tok ? tok.k : kratko(to)) + ' spending by ' + kratko(naslovIz(arg(0)));
+    else s = 'Call ' + sel + ' on ' + kratko(to);
+    if (v > 0n && d !== '0x' && d !== '') s += ' (+ ' + fmt(v, 18) + ' ' + c.sym + ')';
+    if (Number(op) === 1 && sel !== '0x8d80ff0a') s = '\u26a0 DELEGATECALL: ' + s;
+    return s;
+  }
+  function razberiExec(input) {   // execTransaction calldata -> to, value, data, operation
+    var h = '0x' + input.slice(10);
+    var off = Number(w(h, 2)) / 32, len = Number(w(h, off));
+    return { to: naslovIz(h.slice(2 + 0, 2 + 64)), value: w(h, 1), data: '0x' + h.slice(2 + 64 * (off + 1), 2 + 64 * (off + 1) + len * 2), op: Number(w(h, 3)) };
+  }
+  function zgodovinaPls(a) {
+    var i = 0;
+    function poskus() {
+      if (i >= ISCI.pls.length) return Promise.reject(new Error('explorer not reachable'));
+      return jsonGet(ISCI.pls[i++] + '?module=account&action=txlist&sort=desc&page=1&offset=200&address=' + a).then(function (j) {
+        if (!j || !Array.isArray(j.result)) throw new Error('bad answer');
+        return j.result.filter(function (t) { return t && enako(t.to, a) && String(t.input || '').slice(0, 10) === S.exec; }).slice(0, 25)
+          .map(function (t) { var x = razberiExec(t.input); return { hash: t.hash, cas: Number(t.timeStamp) * 1000, to: x.to, value: x.value, data: x.data, op: x.op, revert: t.isError === '1' }; });
+      }).catch(poskus);
+    }
+    return poskus().then(function (l) {
+      if (!l.length) return l;
+      // receipts of older transactions: rpc.pulsechain.com keeps the full history (publicnode only recent ones)
+      var kl = l.map(function (t, k) { return { jsonrpc: '2.0', id: k, method: 'eth_getTransactionReceipt', params: [t.hash] }; });
+      var arhiv = fetch('https://rpc.pulsechain.com', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kl) })
+        .then(function (x) { return x.json(); }).then(function (j) { if (!Array.isArray(j)) throw new Error('bad answer'); var po = {}; j.forEach(function (y) { po[y.id] = y; }); return kl.map(function (k) { return po[k.id] || {}; }); })
+        .catch(function () { return rpc('pls', kl); });
+      return arhiv.then(function (r) {
+        l.forEach(function (t, k) { var rc = res(r[k]); t.ok = null; (rc && rc.logs || []).forEach(function (g) { if (enako(g.address, a) && g.topics) { if (g.topics[0] === SEC.okEv) t.ok = true; if (g.topics[0] === SEC.failEv) t.ok = false; } }); if (t.revert) t.ok = false; });
+        return l;
+      }, function () { return l; });
+    });
+  }
+  function zgodovinaEth(a) {
+    return jsonGet(ISCI.eth.replace('/owners/', '/safes/') + checksum(a) + '/multisig-transactions/?executed=true&limit=25').then(function (j) {
+      return (j && j.results || []).map(function (t) { return { hash: t.transactionHash, cas: Date.parse(t.executionDate), to: t.to, value: t.value, data: t.data || '0x', op: t.operation, ok: t.isSuccessful, nonce: t.nonce }; });
+    });
+  }
+  function zgodovinaRpc(ch, a) {   // testnet: Safe events over the last ~3M blocks
+    return rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_blockNumber', params: [] }]).then(function (r) {
+      var b = Number(res(r[0]) || 0), k = [];
+      for (var do_ = b, i = 0; do_ > 0 && b - do_ < 3000000; do_ -= 1000000, i++) k.push({ jsonrpc: '2.0', id: i, method: 'eth_getLogs', params: [{ address: a, topics: [[SEC.okEv, SEC.failEv]], fromBlock: '0x' + Math.max(0, do_ - 999999).toString(16), toBlock: '0x' + do_.toString(16) }] });
+      return rpc(ch, k);
+    }).then(function (r) {
+      var ev = []; r.forEach(function (x) { (res(x) || []).forEach(function (g) { ev.push(g); }); });
+      ev.sort(function (x, y) { return parseInt(y.blockNumber, 16) - parseInt(x.blockNumber, 16); }); ev = ev.slice(0, 25);
+      if (!ev.length) return [];
+      var k = []; ev.forEach(function (g, i) { k.push({ jsonrpc: '2.0', id: 2 * i, method: 'eth_getTransactionByHash', params: [g.transactionHash] }); k.push({ jsonrpc: '2.0', id: 2 * i + 1, method: 'eth_getBlockByNumber', params: [g.blockNumber, false] }); });
+      return rpc(ch, k).then(function (r2) {
+        return ev.map(function (g, i) {
+          var tx = res(r2[2 * i]) || {}, bl = res(r2[2 * i + 1]) || {}, inp = String(tx.input || '');
+          var o = { hash: g.transactionHash, cas: parseInt(bl.timestamp, 16) * 1000, ok: g.topics[0] === SEC.okEv };
+          if (enako(tx.to, a) && inp.slice(0, 10) === S.exec) { var x = razberiExec(inp); o.to = x.to; o.value = x.value; o.data = x.data; o.op = x.op; } else o.via = tx.to;
+          return o;
+        });
+      });
+    });
+  }
+  function risiZgodovino() {
+    var box = $('sm-hist'), ch = st.ch, a = st.safe; box.hidden = false; box.textContent = '';
+    box.appendChild(el('div', 'sm-lbl', 'History \u2014 ' + CH[ch].name));
+    var vsebina = el('div');
+    var g = gumb('Show the last 25 transactions', null, function () {
+      g.disabled = true; vsebina.textContent = ''; vsebina.appendChild(el('div', 'sm-stat', 'Loading\u2026'));
+      var p = ch === 'pls' ? zgodovinaPls(a) : ch === 'eth' ? zgodovinaEth(a) : zgodovinaRpc(ch, a);
+      p.then(function (l) {
+        if (st.safe !== a || st.ch !== ch) return;
+        vsebina.textContent = ''; g.disabled = false;
+        if (!l.length) { vsebina.appendChild(el('div', 'sm-stat', 'No executed Safe transactions found.')); return; }
+        var tw = el('div', 'sm-tw'), t = el('table', 'sm-t'), th = el('tr');
+        ['Date', 'What', 'Result', ''].forEach(function (x) { th.appendChild(el('th', null, x)); });
+        var thead = el('thead'); thead.appendChild(th); t.appendChild(thead); var tb = el('tbody');
+        l.forEach(function (x) {
+          var r = el('tr');
+          r.appendChild(el('td', null, x.cas ? new Date(x.cas).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '\u2014'));
+          r.appendChild(el('td', null, x.to ? opisi(ch, x.to, x.value, x.data, x.op) : 'Executed through another contract (' + kratko(x.via || '?') + ')'));
+          r.appendChild(el('td', x.ok === false ? 'sm-bad' : x.ok ? 'sm-good' : null, x.ok === false ? 'failed' : x.ok ? 'done' : '?'));
+          var c4 = el('td', 'sm-act'); var ln = el('a', null, 'view \u2197'); ln.href = CH[ch].tx + x.hash; ln.target = '_blank'; ln.rel = 'noopener'; c4.appendChild(ln); r.appendChild(c4);
+          ['Date', 'What', 'Result', ''].forEach(function (lb, i) { if (lb) r.children[i].setAttribute('data-l', lb); });
+          tb.appendChild(r);
+        });
+        t.appendChild(tb); tw.appendChild(t); vsebina.appendChild(tw);
+        vsebina.appendChild(el('div', 'sm-stat', ch === 'pls' ? 'From the explorer: Safe transactions sent directly to the Safe (newest 25). One executed through another contract is not listed.' : ch === 'eth' ? 'From the Safe Transaction Service (newest 25).' : 'From the Safe\u2019s own events over about the last year (newest 25).'));
+      }, function (e) { g.disabled = false; vsebina.textContent = ''; vsebina.appendChild(el('div', 'sm-stat err', 'Could not load the history: ' + (e.message || e))); });
+    });
+    box.appendChild(g); box.appendChild(vsebina);
+    box.appendChild(el('div', 'sm-stat', 'Read-only. The explorer or Safe service sees which Safe you look up.'));
+  }
+
+  function risi() { risiInfo(); risiVarnost(); risiDeposit(); risiStake(); risiStart(); risiSafeTok(); risiSend(); risiOwners(); risiZgodovino(); }
 
   function nalozi() {
     var a = $('sm-addr').value.trim();
     if (!jeNaslov(a)) { stat('Enter a Safe address (0x\u2026, 40 hex characters).', true); return; }
     st.safe = a; try { history.replaceState(null, '', '#' + a + (st.ch === 'pls' ? '' : '&' + st.ch)); } catch (e) {}
     stat('Reading the Safe on ' + CH[st.ch].name + '\u2026');
-    ['sm-info', 'sm-deposit', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });
+    ['sm-info', 'sm-sec', 'sm-hist', 'sm-deposit', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });
     var zap = st.zap = (st.zap || 0) + 1;   // 16 Dec 2026: ignore results of an older, overlapping load
     preberi().then(function (d) { if (zap !== st.zap) return; st.d = d; stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; stat(e.message || String(e), true); });
   }

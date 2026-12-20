@@ -83,3 +83,6 @@ table.sm-t{width:100%;border-collapse:collapse;font-size:13.5px}
 .sm-disc li{margin:0 0 6px}.sm-disc b{color:var(--txt)}
 .sm-lbl-gap{margin-top:16px}
 .sm-stat.ok{color:#5eead4}
+.sm-chk{font-size:13px;line-height:1.6;margin:3px 0}.sm-chk.ok{color:#5eead4}.sm-chk.warn{color:#f5c26b}
+.sm-good{color:#5eead4}.sm-bad{color:#ff8fa3}
+#sm-hist .sm-t td:nth-child(2),#sm-hist .sm-t th:nth-child(2){text-align:left}

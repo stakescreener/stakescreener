@@ -301,4 +301,10 @@ Change log of the additions
             answer chain id 369, it is tried first and the public RPCs stay the fallback. Hidden on the website.
             Local serve.py CSP allows http://127.0.0.1:* and http://localhost:*.
 
+2026-12-20  Safe Manager 1.8.0: Security check (official Safe singleton and fallback handler, modules, guard,
+            1-of-N warning) and a read-only History of the Safe's last 25 executed transactions, described in
+            plain words with their result. PulseChain: explorer + receipts from rpc.pulsechain.com (it keeps
+            the full history); Ethereum: Safe Transaction Service; testnet: the Safe's own events. The history
+            loads only when you ask for it.
+
 Contact: info@stakescreener.com
