@@ -68,6 +68,13 @@
  * 2.0.0 (20 Dec 2026): Safes that need several signatures. An owner signs the Safe transaction (EIP-712, no gas) and
  * passes a signing request (text or a #sign= link) to the other owners; they see it decoded, sign, and the last one
  * executes. Signatures are checked with the ecrecover precompile against the owners; execution is simulated first.
+ *
+ * 2.0.2 (20 Dec 2026): a contract owner (for example another Safe) cannot sign on this page. Owners and Create now
+ * say so plainly and block a change or a new Safe whose threshold could only be reached with that contract's approval.
+ * After an independent review: the signing request card shows the full target, exact value, operation and raw data;
+ * a DELEGATECALL to anything but MultiSendCallOnly needs a confirmation; a batch that cannot be shown in full is not
+ * signed or executed; each owner counts once; an RPC failure no longer drops signatures; actions stay on the chain they
+ * started on; no stale Safe data while a new one loads; stricter checks of the request.
  */
 (function () {
   'use strict';
@@ -246,7 +253,8 @@
   }
 
   /* ---------- display ---------- */
-  function jazLastnik() { return st.acc && st.d && st.d.owners.some(function (o) { return enako(o, st.acc); }); }
+  function dOk() { return !!(st.d && st.d.ch === st.ch && enako(st.d.safe, st.safe)); }   // 2.0.2: data matches the selected Safe and chain
+  function jazLastnik() { return st.acc && dOk() && st.d.owners.some(function (o) { return enako(o, st.acc); }); }
   function lahkoPisem() { return jazLastnik() && st.d.threshold === 1 && st.walletCh === CH[st.ch].hex; }
 
   function risiInfo() {
@@ -471,8 +479,8 @@
   function odpakiraj(t) {
     t = String(t || '').trim(); var i = t.indexOf('SMTX1.'); if (i < 0) throw new Error('this is not a Safe Manager signing request');
     var o = JSON.parse(odB64u(t.slice(i + 6).replace(/[^A-Za-z0-9\-_]/g, '')));
-    if (!CH[o.ch] || !jeNaslov(o.safe) || !jeNaslov(o.to) || !/^0x([0-9a-fA-F]{2})*$/.test(o.data) || !(o.op === 0 || o.op === 1) || !/^\d+$/.test(String(o.value)) || !(o.nonce >= 0)) throw new Error('the signing request is damaged');
-    o.value = BigInt(o.value); o.sigs = (o.sigs || []).filter(function (x) { return x && jeNaslov(x.o) && /^0x[0-9a-fA-F]{130}$/.test(x.s); });
+    if (!o || typeof o !== 'object' || !Object.prototype.hasOwnProperty.call(CH, o.ch) || !jeNaslov(o.safe) || !jeNaslov(o.to) || typeof o.data !== 'string' || o.data.length > 400002 || !/^0x([0-9a-fA-F]{2})*$/.test(o.data) || !(o.op === 0 || o.op === 1) || !/^\d{1,78}$/.test(String(o.value)) || !Number.isSafeInteger(o.nonce) || o.nonce < 0) throw new Error('the signing request is damaged');
+    o.value = BigInt(o.value); o.sigs = (Array.isArray(o.sigs) ? o.sigs.slice(0, 50) : []).filter(function (x) { return x && jeNaslov(x.o) && /^0x[0-9a-fA-F]{130}$/.test(x.s); });
     return o;
   }
   function tipski(p) {
@@ -499,8 +507,8 @@
     if (!jazLastnik()) { stat('The connected wallet is not an owner of this Safe on ' + CH[st.ch].name + '.', true); return; }
     var p = { ch: st.ch, safe: st.safe.toLowerCase(), to: to.toLowerCase(), value: BigInt(value || 0), data: data || '0x', op: op || 0, nonce: st.d.nonce, sigs: [] };
     st.busy = true; log(opis + ': checking\u2026');
-    var pre = op ? Promise.resolve() : rpc(st.ch, [klic(0, to, p.data, st.safe)]).then(function (r) { var e = napaka(r[0]); if (e) throw new Error('the action would fail \u2014 nothing was signed (' + e + ')'); });
-    pre.then(function () { return zamenjajVerigo(); })
+    var pre = op ? Promise.resolve() : rpc(p.ch, [klic(0, to, p.data, p.safe)]).then(function (r) { var e = napaka(r[0]); if (e) throw new Error('the action would fail \u2014 nothing was signed (' + e + ')'); });
+    pre.then(function () { return verigaZa(p.ch); })
       .then(function () { log(opis + ': sign it in your wallet (no gas, nothing is sent)', 'ok'); return podpisiP(p); })
       .then(function () { st.pend = p; log(opis + ': signed \u2014 pass the signing request to the other owners', 'ok'); risiPend(); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} })
       .catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
@@ -527,6 +535,10 @@
     [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === p.ch); });
     $('sm-addr').value = checksum(p.safe); nalozi();
   }
+  function tocno(v, dec) {   // exact amount, no rounding (2.0.2)
+    v = BigInt(v); var s = v.toString().padStart(dec + 1, '0'), cel = s.slice(0, s.length - dec), dr = s.slice(s.length - dec).replace(/0+$/, '');
+    return cel.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (dr ? '.' + dr : '');
+  }
   function risiPend() {
     var box = $('sm-pend'), p = st.pend; box.hidden = false; box.textContent = '';
     box.appendChild(el('div', 'sm-lbl', 'Signing request \u2014 Safe transactions that need several signatures'));
@@ -535,35 +547,68 @@
       var r0 = el('div', 'sm-row'), ta = el('input', 'sm-in'); ta.placeholder = 'SMTX1.\u2026'; ta.spellcheck = false;
       r0.appendChild(ta); r0.appendChild(gumb('Open', 'sm-btn-p', function () { odpriZahtevo(ta.value); })); box.appendChild(r0); return;
     }
-    var c = CH[p.ch], d = st.d, ok = d && enako(st.safe, p.safe) && st.ch === p.ch;
+    var c = CH[p.ch], d = st.d, ok = d && enako(d.safe, p.safe) && d.ch === p.ch && enako(st.safe, p.safe) && st.ch === p.ch;
     var g = el('div', 'sm-pg');
-    function vr(k, v, cls) { var x = el('div', 'sm-prow'); x.appendChild(el('span', 'sm-k', k)); x.appendChild(el('span', cls || null, v)); g.appendChild(x); }
+    function vr(k, v, cls) { var x = el('div', 'sm-prow'); x.appendChild(el('span', 'sm-k', k)); x.appendChild(el('span', cls || null, v)); g.appendChild(x); return x; }
+    // 2.0.2: besides the plain-words line, show exactly what is signed: full target, exact value, operation, data
+    var tuj = p.op === 1 && !enako(p.to, MULTI.callOnly), sel = p.data.slice(0, 10).toLowerCase(), pod = null;
+    if (sel === '0x8d80ff0a') { try { pod = razberiMulti(p.data); } catch (e) { pod = null; } }
+    var nepopoln = sel === '0x8d80ff0a' && (!pod || pod.vseh > pod.length);
     vr('Chain', c.name); vr('Safe', checksum(p.safe));
-    vr('What', opisi(p.ch, p.to, p.value, p.data, p.op), (p.op === 1 && !(enako(p.to, MULTI.callOnly) || enako(p.to, MULTI.full))) ? 'sm-bees' : 'sm-pwhat');
+    vr('What', opisi(p.ch, p.to, p.value, p.data, p.op), tuj ? 'sm-bees' : 'sm-pwhat');
+    vr('To', checksum(p.to)); vr('Value', tocno(p.value, 18) + ' ' + c.sym);
+    vr('Operation', p.op === 1 ? 'DELEGATECALL \u26a0' : 'CALL', p.op === 1 ? 'sm-bees' : null);
+    var dr = vr('Data', ((p.data.length - 2) / 2) + ' bytes' + (p.data === '0x' ? '' : ' \u00b7 function ' + sel));
+    if (p.data !== '0x') { var raw = el('details'), sm = el('summary', null, 'show raw data'), rt = el('textarea', 'sm-in sm-code'); rt.readOnly = true; rt.value = p.data; raw.appendChild(sm); raw.appendChild(rt); dr.appendChild(raw); }
     box.appendChild(g);
     var stv = el('div', 'sm-stat'); box.appendChild(stv);
-    if (!ok) { stv.textContent = 'Loading the Safe\u2026'; return; }
+    if (!ok) {
+      if ((dOk() || st.pendErr) && !(st.ch === p.ch && enako(st.safe, p.safe))) {   // another Safe or chain is selected now
+        stv.textContent = 'This request is for ' + checksum(p.safe) + ' on ' + c.name + ', not for the Safe shown below.'; stv.className = 'sm-stat err';
+        var ra = el('div', 'sm-acts'); ra.style.marginTop = '6px';
+        ra.appendChild(gumb('Open its Safe', 'sm-btn-p', function () { odpri(checksum(p.safe), p.ch); }));
+        ra.appendChild(gumb('Close', null, function () { st.pend = null; risiPend(); })); box.appendChild(ra);
+      } else { stv.textContent = st.pendErr ? 'Could not load the Safe: ' + st.pendErr : 'Loading the Safe\u2026'; if (st.pendErr) stv.className = 'sm-stat err'; }
+      return;
+    }
+    var potrdi = null;
+    if (tuj) {   // 2.0.2: DELEGATECALL to anything but MultiSendCallOnly needs an explicit confirmation
+      potrdi = el('label', 'sm-stat err'); var chk = el('input'); chk.type = 'checkbox'; potrdi.appendChild(chk);
+      potrdi.appendChild(document.createTextNode(' I understand: DELEGATECALL lets ' + checksum(p.to) + ' run its own code as this Safe, with full control over everything the Safe holds and over its owners. Only continue if you know this contract.'));
+      box.appendChild(potrdi); potrdi.chk = chk;
+    }
+    if (nepopoln) box.appendChild(el('div', 'sm-warn', 'This batch could not be shown completely (more than 50 actions, or damaged data), so Safe Manager will not sign or execute it.'));
     var lst = el('div'); box.appendChild(lst);
     var act = el('div', 'sm-acts'); act.style.marginTop = '8px'; box.appendChild(act);
     var izhod = el('div'); box.appendChild(izhod);
     rpc(p.ch, [hashKlic(0, p)]).then(function (r) {
       var hash = res(r[0]); if (!hash) throw new Error('could not compute the transaction hash');
       return (p.sigs.length ? rpc(p.ch, p.sigs.map(function (x, i) { return ecKlic(i, hash, x.s); })) : Promise.resolve([])).then(function (r2) {
-        var veljavni = p.sigs.filter(function (x, i) { var who = naslovIz(res(r2[i]) || ''); return enako(who, x.o) && d.owners.some(function (o) { return enako(o, who); }); });
-        p.sigs = veljavni;
+        if (st.pend !== p) return;
+        // 2.0.2: drop a signature from the request only when ecrecover answered with another address;
+        // count each owner once; a missing RPC answer keeps the signature but does not count it
+        var veljavni = [], videni = {};
+        p.sigs = p.sigs.filter(function (x, i) { var rr = res(r2[i]); if (!rr) return true; var who = naslovIz(rr); if (!enako(who, x.o)) return false;
+          if (d.owners.some(function (o) { return enako(o, who); }) && !videni[who.toLowerCase()]) { videni[who.toLowerCase()] = 1; veljavni.push(x); } return true; });
+        var dvojniki = {}; p.sigs = p.sigs.filter(function (x) { var k = x.o.toLowerCase(); if (dvojniki[k]) return false; dvojniki[k] = 1; return true; });
+        p.ok = veljavni;
         var T = d.threshold, n = veljavni.length, jaz = jazLastnik(), podpisal = jaz && veljavni.some(function (x) { return enako(x.o, st.acc); });
         var nn = Number(p.nonce), cn = d.nonce;
         stv.textContent = 'Nonce ' + nn + (nn === cn ? ' (next to execute)' : nn < cn ? ' \u2014 ALREADY USED: this request was executed or replaced and can no longer be executed' : ' \u2014 waits until nonce ' + cn + ' is executed first') + ' \u00b7 hash ' + hash.slice(0, 10) + '\u2026' + hash.slice(-6);
         stv.className = 'sm-stat' + (nn !== cn ? ' err' : '');
         lst.appendChild(el('div', 'sm-k', 'Signatures: ' + n + ' of ' + T + ' needed'));
         d.owners.forEach(function (o) { var s = veljavni.some(function (x) { return enako(x.o, o); }); lst.appendChild(el('div', s ? 'sm-chk ok' : 'sm-chk', (s ? '\u2713 ' : '\u2014 ') + o + (enako(o, st.acc) ? '  \u2190 connected' : ''))); });
-        var zadnji = jaz && !podpisal && n + 1 >= T;
-        if (jaz && !podpisal && !zadnji) act.appendChild(gumb('Sign', 'sm-btn-p', function () {
-          if (st.busy) return; st.busy = true;
-          zamenjajVerigo().then(function () { return podpisiP(p); }).then(function () { log('Signed the request (nonce ' + nn + ')', 'ok'); risiPend(); }, function (e) { log('Sign: ' + (e && (e.message || e.code) || e), 'err'); }).then(function () { st.busy = false; });
-        }, nn < cn));
+        var zadnji = jaz && !podpisal && n < T && n + 1 >= T, gumbi = [];
+        if (jaz && !podpisal && n + 1 < T) gumbi.push([act.appendChild(gumb('Sign', 'sm-btn-p', function () {
+          if (st.busy || !dovoli()) return; st.busy = true;
+          verigaZa(p.ch).then(function () { return podpisiP(p); }).then(function () { log('Signed the request (nonce ' + nn + ')', 'ok'); risiPend(); }, function (e) { log('Sign: ' + (e && (e.message || e.code) || e), 'err'); }).then(function () { st.busy = false; });
+        })), nn < cn]);
         var lahkoIzv = nn === cn && (n >= T || zadnji);
-        act.appendChild(gumb(zadnji ? 'Sign and execute' : 'Execute', 'sm-btn-p', function () { izvediPend(p, T); }, !lahkoIzv || !st.acc));
+        gumbi.push([act.appendChild(gumb(zadnji ? 'Sign and execute' : 'Execute', 'sm-btn-p', function () { if (dovoli()) izvediPend(p, T); })), !lahkoIzv || !st.acc]);
+        function dovoli() { return !nepopoln && (!potrdi || potrdi.chk.checked); }
+        function osvezi() { gumbi.forEach(function (x) { x[0].disabled = x[1] || !dovoli(); }); }
+        if (potrdi) potrdi.chk.addEventListener('change', osvezi);
+        osvezi();
         if (!st.acc) act.appendChild(el('span', 'sm-stat', 'Connect a wallet to sign or execute.'));
         else if (!jaz && n < T) act.appendChild(el('span', 'sm-stat', 'Your connected wallet is not an owner; it can execute once ' + T + ' owners have signed.'));
         // the request to pass on
@@ -581,7 +626,7 @@
   }
   function izvediPend(p, T) {
     if (st.busy) return; if (!st.acc) { povezi(); return; }
-    var sigs = p.sigs.slice(), jaz = jazLastnik();
+    var sigs = (p.ok || []).slice(), jaz = jazLastnik();
     if (sigs.length < T && jaz && !sigs.some(function (x) { return enako(x.o, st.acc); })) sigs.push({ o: st.acc.toLowerCase(), s: '0x' + pa(st.acc) + p64(0) + '01' });   // approved by the sender
     if (sigs.length < T) return;
     sigs.sort(function (a, b) { var x = BigInt(a.o), y = BigInt(b.o); return x < y ? -1 : x > y ? 1 : 0; });
@@ -589,11 +634,11 @@
     st.busy = true; log(opis + ': simulating\u2026');
     rpc(p.ch, [klic(0, p.safe, ex, st.acc)]).then(function (r) {
       var e = napaka(r[0]); if (e || !(res(r[0]) && w(res(r[0]), 0) === 1n)) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'execTransaction returned false') + ')');
-      log(opis + ': simulation OK, confirm in your wallet', 'ok'); return zamenjajVerigo();
+      log(opis + ': simulation OK, confirm in your wallet', 'ok'); return verigaZa(p.ch);
     }).then(function () { return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: p.safe, data: ex, value: '0x0' }] }); })
       .then(function (hash) {
         log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
-        return cakaj(hash).then(function (ok) { log(opis + (ok ? ': confirmed' : ok === null ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : ok === null ? 'wait' : 'err', c.tx + hash); if (ok) st.pend = null; nalozi(); });
+        return cakaj(hash, p.ch).then(function (ok) { log(opis + (ok ? ': confirmed' : ok === null ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : ok === null ? 'wait' : 'err', c.tx + hash); if (ok && st.pend === p) st.pend = null; if (st.ch === p.ch && enako(st.safe, p.safe)) nalozi(); else risiPend(); });
       }).catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
       .then(function () { st.busy = false; });
   }
@@ -609,10 +654,13 @@
   }
   function razberiMulti(data) {   // multiSend calldata -> [{op, to, value, data}]
     var h = String(data).slice(10), off = parseInt(h.slice(0, 64), 16) * 2, len = parseInt(h.slice(off, off + 64), 16) * 2, b = h.slice(off + 64, off + 64 + len), out = [], i = 0;
-    while (i < b.length && out.length < 50) {
-      var op = parseInt(b.substr(i, 2), 16), to = '0x' + b.substr(i + 2, 40), v = BigInt('0x' + b.substr(i + 42, 64)), l = parseInt(b.substr(i + 106, 64), 16) * 2;
-      out.push({ op: op, to: to, value: v, data: '0x' + b.substr(i + 170, l) }); i += 170 + l;
+    var vseh = 0;
+    while (i < b.length) {   // 2.0.2: count every item; show at most 50
+      var op = parseInt(b.substr(i, 2), 16), to = '0x' + b.substr(i + 2, 40), v = BigInt('0x' + (b.substr(i + 42, 64) || '0')), l = parseInt(b.substr(i + 106, 64), 16) * 2;
+      if (!(l >= 0) || i + 170 + l > b.length) throw new Error('damaged batch data');
+      vseh++; if (out.length < 50) out.push({ op: op, to: to, value: v, data: '0x' + b.substr(i + 170, l) }); i += 170 + l;
     }
+    out.vseh = vseh;
     return out;
   }
   function risiBatch(box) {
@@ -721,7 +769,7 @@
     else if (sel === '0x610b5925') s = '\u26a0 Enable MODULE ' + kratko(naslovIz(arg(0)));
     else if (sel === '0xe19a9dd9') s = '\u26a0 Set GUARD ' + kratko(naslovIz(arg(0)));
     else if (sel === '0xf08a0323') s = 'Set fallback handler ' + kratko(naslovIz(arg(0)));
-    else if (sel === '0x8d80ff0a') { try { var pod = razberiMulti(d); s = 'Batch: ' + pod.map(function (x) { return (x.op === 1 ? '\u26a0 DELEGATECALL ' : '') + opisi(ch, x.to, x.value, x.data, 0); }).join('; '); } catch (e) { s = 'Batch (MultiSend) of several actions'; } }
+    else if (sel === '0x8d80ff0a') { try { var pod = razberiMulti(d); s = 'Batch: ' + pod.map(function (x) { return (x.op === 1 ? '\u26a0 DELEGATECALL ' : '') + opisi(ch, x.to, x.value, x.data, 0); }).join('; ') + (pod.vseh > pod.length ? '; \u26a0 \u2026 and ' + (pod.vseh - pod.length) + (pod.vseh - pod.length === 1 ? ' more action' : ' more actions') + ' not shown' : ''); } catch (e) { s = '\u26a0 Batch (MultiSend) that could not be decoded'; } }
     else if (sel === '0x095ea7b3') s = 'Approve ' + (tok ? tok.k : kratko(to)) + ' spending by ' + kratko(naslovIz(arg(0)));
     else s = 'Call ' + sel + ' on ' + kratko(to);
     if (v > 0n && d !== '0x' && d !== '') s += ' (+ ' + fmt(v, 18) + ' ' + c.sym + ')';
@@ -812,7 +860,7 @@
     box.appendChild(el('div', 'sm-stat', 'Read-only. The explorer or Safe service sees which Safe you look up.'));
   }
 
-  function risi() { risiPend(); risiInfo(); risiVarnost(); risiDeposit(); risiStake(); risiStart(); risiSafeTok(); risiSend(); risiOwners(); risiZgodovino(); }
+  function risi() { if (!dOk()) return; risiPend(); risiInfo(); risiVarnost(); risiDeposit(); risiStake(); risiStart(); risiSafeTok(); risiSend(); risiOwners(); risiZgodovino(); }
 
   function nalozi() {
     var a = $('sm-addr').value.trim();
@@ -821,7 +869,8 @@
     stat('Reading the Safe on ' + CH[st.ch].name + '\u2026');
     ['sm-info', 'sm-sec', 'sm-hist', 'sm-deposit', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });
     var zap = st.zap = (st.zap || 0) + 1;   // 16 Dec 2026: ignore results of an older, overlapping load
-    preberi().then(function (d) { if (zap !== st.zap) return; st.d = d; stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; stat(e.message || String(e), true); });
+    var ch0 = st.ch; st.d = null; st.pendErr = null; if (st.pend) risiPend();   // 2.0.2: no stale data while loading
+    preberi().then(function (d) { if (zap !== st.zap) return; d.ch = ch0; d.safe = a; st.d = d; stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; st.pendErr = e.message || String(e); stat(e.message || String(e), true); if (st.pend) risiPend(); });
   }
 
   /* ---------- wallet ---------- */
@@ -835,7 +884,7 @@
     eth().request({ method: 'eth_requestAccounts' }).then(function (acc) {
       st.acc = acc && acc[0] || null;
       return eth().request({ method: 'eth_chainId' });
-    }).then(function (cid) { st.walletCh = String(cid).toLowerCase(); osveziAcc(); if (st.d) risi(); })
+    }).then(function (cid) { st.walletCh = String(cid).toLowerCase(); osveziAcc(); if (dOk()) risi(); })
       .catch(function (e) { stat('Wallet: ' + (e && e.message || e), true); });
   }
   function osveziAcc() {
@@ -852,34 +901,35 @@
     if (!jazLastnik()) { stat('The connected wallet is not an owner of this Safe on ' + CH[st.ch].name + '.', true); return; }
     if (st.d.threshold !== 1) { zacniPodpis(to, value, data, opis, op); return; }   // 2.0.0: collect signatures
     st.busy = true;
-    var c = CH[st.ch], ex = execData(to, value, data, st.acc, op);
+    var ch = st.ch, safe = st.safe, c = CH[ch], ex = execData(to, value, data, st.acc, op);   // 2.0.2: chain and Safe fixed for this action
     log(opis + ': simulating\u2026');
-    rpc(st.ch, [klic(0, st.safe, ex, st.acc), klic(1, to, data, st.safe)]).then(function (r) {
+    rpc(ch, [klic(0, safe, ex, st.acc), klic(1, to, data, safe)]).then(function (r) {
       var napE = napaka(r[0]), ok = res(r[0]) && w(res(r[0]), 0) === 1n;
       if (napE || !ok) {
         var inner = op ? null : napaka(r[1]);   // a direct call says nothing for a delegatecall batch
         throw new Error('simulation failed \u2014 nothing was sent (' + (inner || napE || 'execTransaction returned false') + ')');
       }
       log(opis + ': simulation OK, confirm in your wallet', 'ok');
-      return zamenjajVerigo();
+      return verigaZa(ch);
     }).then(function () {
-      return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: st.safe, data: ex, value: '0x0' }] });
+      return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: safe, data: ex, value: '0x0' }] });
     }).then(function (hash) {
       log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
-      return cakaj(hash).then(function (ok) {
+      return cakaj(hash, ch).then(function (ok) {
         log(opis + (ok ? ': confirmed' : ok === null ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : ok === null ? 'wait' : 'err', c.tx + hash);
-        nalozi();
+        if (st.ch === ch && enako(st.safe, safe)) nalozi();
         if (ok && $('sm-fres').childNodes.length && jeNaslov($('sm-fown').value.trim())) najdi();
       });
     }).catch(function (e) {
       log(opis + ': ' + (e && (e.message || e.code) || e), 'err');
     }).then(function () { st.busy = false; });
   }
-  function cakaj(hash) {
+  function cakaj(hash, ch) {
+    ch = ch || st.ch;   // 2.0.2: poll the chain the transaction was sent on
     return new Promise(function (ok) {
       var n = 0;
       (function poll() {
-        rpc(st.ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getTransactionReceipt', params: [hash] }]).then(function (r) {
+        rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getTransactionReceipt', params: [hash] }]).then(function (r) {
           var rc = res(r[0]);
           if (rc) { ok(rc.status === '0x1'); return; }
           if (++n < 90) setTimeout(poll, 4000); else ok(null);
@@ -1183,13 +1233,21 @@
       go.disabled = !ok || (p.T > 1 && !chk.checked);
       if ((p.a === 'add' || p.a === 'swap') && jeNaslov(p.n)) {
         var key = p.n.toLowerCase() + st.ch;
-        var pokazi = function (code) { if (code && code !== '0x') { opozorilo.textContent = 'The new owner ' + kratko(p.n) + ' is a contract on ' + c.name + ', not a regular wallet. Only add it if you know how it signs.'; opozorilo.hidden = false; } };
-        if (key in kodaPomnilnik) pokazi(kodaPomnilnik[key]);
-        else rpc(st.ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getCode', params: [p.n, 'latest'] }]).then(function (r) { kodaPomnilnik[key] = res(r[0]); if (nov.value.trim().toLowerCase() === p.n.toLowerCase()) pokazi(kodaPomnilnik[key]); }, function () {});
+        if (key in kodaPomnilnik) {
+          var code = kodaPomnilnik[key];
+          if (code && code !== '0x') {   // 2.0.2: this page cannot sign for a contract owner (e.g. another Safe)
+            var brez = p.ow.length - 1, nujen = p.T > brez;
+            opozorilo.textContent = 'The new owner ' + kratko(p.n) + ' is a contract on ' + c.name + ' (for example another Safe), not a regular wallet. Safe Manager cannot sign for a contract owner: its approval can only come from Safe{Wallet} or another tool. ' +
+              (nujen ? 'With ' + p.T + ' of ' + p.ow.length + ' its approval would be needed for every transaction, so this change is blocked here: you could lock this Safe for Safe Manager. Lower the signatures needed to at most ' + brez + ', or use Safe{Wallet}.' : (brez === 1 ? 'The other owner' : 'The other ' + brez + ' owners') + ' can still reach ' + p.T + (p.T === 1 ? ' signature' : ' signatures') + ' without it, as long as ' + (brez === 1 ? 'it is a regular wallet.' : 'they are regular wallets.'));
+            opozorilo.hidden = false;
+            if (nujen) go.disabled = true;
+          }
+        } else rpc(st.ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getCode', params: [p.n, 'latest'] }]).then(function (r) { kodaPomnilnik[key] = res(r[0]); if (nov.value.trim().toLowerCase() === p.n.toLowerCase()) prikazi(); }, function () {});
       }
     }
     function poslji() {
       var p = plan(); if (p.e || !p.data) { prikazi(); return; }
+      if (go.disabled) return;
       if (p.T > 1 && !chk.checked) return;
       izvedi(st.safe, 0n, p.data, p.opis);
     }
@@ -1272,6 +1330,7 @@
     var r3 = el('div', 'sm-acts'); r3.style.marginTop = '10px'; r3.appendChild(go); box.appendChild(r3);
     var rez = el('div'); box.appendChild(rez);
     box.appendChild(el('div', 'sm-stat', 'Uses the official Safe 1.3.0 contracts (the same version as Staker app accounts). You pay the gas from your connected wallet. The new address is computed in advance and checked against a simulation before anything is sent. After it is created you can create the same Safe on another chain: it then gets the same address there.'));
+    var crKoda = {};
     function plan() {
       var ow = cr.rows.map(function (i) { return i.value.trim(); }), T = String(prag.value).trim(), e = null;
       if (ow.some(function (o) { return !jeNaslov(o); })) e = 'Every owner must be a valid address (0x\u2026, 40 hex characters).';
@@ -1290,8 +1349,13 @@
       pred.appendChild(el('b', null, 'New Safe on ' + CH[cr.ch].name + ': ' + p.T + ' of ' + p.ow.length + ' \u2014 ' + p.ow.map(kratko).join(', ')));
       var w = [];
       if (st.acc && !p.ow.some(function (o) { return enako(o, st.acc); })) w.push('Your connected wallet ' + kratko(st.acc) + ' is not an owner: you will not be able to use the new Safe with it.');
+      // 2.0.2: owners that are contracts (e.g. another Safe) cannot sign on this page
+      var neznani = p.ow.filter(function (o) { return !((o.toLowerCase() + cr.ch) in crKoda); });
+      if (neznani.length) rpc(cr.ch, neznani.map(function (o, i) { return { jsonrpc: '2.0', id: i, method: 'eth_getCode', params: [o, 'latest'] }; })).then(function (r) { neznani.forEach(function (o, i) { crKoda[o.toLowerCase() + cr.ch] = res(r[i]) || '0x'; }); prikazi(); }, function () {});
+      var pog = p.ow.filter(function (o) { var k = crKoda[o.toLowerCase() + cr.ch]; return k && k !== '0x'; }), blok = pog.length > 0 && p.T > p.ow.length - pog.length;
+      if (pog.length) w.push('Owner ' + pog.map(kratko).join(', ') + ' is a contract on ' + CH[cr.ch].name + ' (for example another Safe), not a regular wallet. Safe Manager cannot sign for a contract owner. ' + (blok ? 'With ' + p.T + ' of ' + p.ow.length + ' its approval would be needed for every transaction, so creating this Safe is blocked here. Lower the signatures needed to at most ' + (p.ow.length - pog.length) + ', or use Safe{Wallet}.' : 'The other owners can still reach ' + p.T + (p.T === 1 ? ' signature' : ' signatures') + ' without it.'));
       if (w.length) { opoz.textContent = w.join(' '); opoz.hidden = false; }
-      go.disabled = !st.acc || (p.T > 1 && !chk.checked);
+      go.disabled = !st.acc || (p.T > 1 && !chk.checked) || blok;
       if (!st.acc) { pred.appendChild(el('div', null, 'Connect your wallet (top right) to create it; it pays the gas.')); }
     }
     function ustvari(pon) {
@@ -1312,6 +1376,7 @@
         var simA = '0x' + sim.slice(26, 66);
         if (!enako(simA, naslov)) throw new Error('the simulated address ' + kratko(simA) + ' does not match the computed one ' + kratko(naslov) + ' \u2014 nothing was sent');
         var pogodbe = p.ow.filter(function (o, i) { var cd = res(r[2 + i]); return cd && cd !== '0x'; });
+        if (pogodbe.length && p.T > p.ow.length - pogodbe.length) throw new Error('owner ' + pogodbe.map(kratko).join(', ') + ' is a contract and its approval would be needed; Safe Manager cannot sign for it \u2014 nothing was sent');
         log(opis + ': simulation OK, new Safe will be ' + naslov + (pogodbe.length ? ' (owner ' + pogodbe.map(kratko).join(', ') + ' is a contract)' : '') + ' \u2014 confirm in your wallet', 'ok');
         return verigaZa(ch);
       }).then(function () {
@@ -1406,8 +1471,8 @@
     $('sm-fme').addEventListener('click', function () { if (st.acc) { $('sm-fown').value = st.acc; najdi(); } else { fstat('Connect your wallet first (top right), or paste the owner address.', true); } });
     if (KOT_DATOTEKA) stat(NAVODILO_DAT, true);
     if (eth() && eth().on) {
-      eth().on('accountsChanged', function (a) { st.acc = a && a[0] || null; osveziAcc(); if (st.d) risi(); });
-      eth().on('chainChanged', function (c) { st.walletCh = String(c).toLowerCase(); osveziAcc(); if (st.d) risi(); });
+      eth().on('accountsChanged', function (a) { st.acc = a && a[0] || null; osveziAcc(); if (dOk()) risi(); });
+      eth().on('chainChanged', function (c) { st.walletCh = String(c).toLowerCase(); osveziAcc(); if (dOk()) risi(); });
     }
     if (/^#sign=/.test(location.hash || '')) { odpriZahtevo('SMTX1.' + location.hash.slice(6)); return; }
     var h = (location.hash || '').slice(1).split('&');

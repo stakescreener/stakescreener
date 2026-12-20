@@ -323,4 +323,11 @@ Change log of the additions
 2026-12-20  Safe Manager 2.0.1: the History table fits its card again - long descriptions wrap onto a second
             line and the result and "view" columns stay visible (layout only, safe.css).
 
+2026-12-20  Safe Manager 2.0.2: an owner that is a contract (for example another Safe) cannot sign on this page;
+            Owners and Create say so and block a change or a new Safe whose threshold would need its approval.
+            After an independent code review: the signing request shows the full target, exact value, operation
+            and raw data; a DELEGATECALL to anything but MultiSendCallOnly needs a confirmation; a batch that
+            cannot be shown in full is not signed or executed; each owner counts once; an RPC failure no longer
+            drops signatures; actions stay on the chain they started on; no stale Safe data while loading.
+
 Contact: info@stakescreener.com
