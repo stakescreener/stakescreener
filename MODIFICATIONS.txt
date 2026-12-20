@@ -337,4 +337,8 @@ Change log of the additions
             executed: it also watches the Safe nonce and looks for ExecutionSuccess with this exact Safe
             transaction hash, and says when the nonce was used by another Safe transaction instead.
 
+2026-12-20  Safe Manager 2.0.5: on the PulseChain testnet only, the page suggests a priority fee (2 gwei) so wallets
+            do not send a transaction that is never mined. Creating a Safe and depositing also notice a replaced
+            (sped up) transaction: the new Safe appears at its address, or the Safe balance goes up.
+
 Contact: info@stakescreener.com

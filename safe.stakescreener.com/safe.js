@@ -79,6 +79,9 @@
  * 2.0.3 (20 Dec 2026): the Copy buttons confirm on the button itself ("Copied \u2713", or "Press Ctrl+C to copy").
  * 2.0.4 (20 Dec 2026): when the wallet replaces (speeds up) a Safe transaction, the page still sees it executed: it also
  * watches the Safe nonce and looks for ExecutionSuccess with this exact Safe transaction hash.
+ * 2.0.5 (20 Dec 2026): PulseChain testnet only: the page suggests a priority fee (2 gwei) so wallets do not send a
+ * transaction that is never mined. Creating a Safe and depositing also notice a replaced (sped up) transaction: the new
+ * Safe's code appears at its address, or the Safe balance goes up.
  */
 (function () {
   'use strict';
@@ -457,18 +460,20 @@
       var safe = st.safe, ch = st.ch, opis = 'Deposit ' + amt.value + ' ' + o.k + ' to the Safe ' + kratko(safe);
       var tx = o.a ? { from: st.acc, to: o.a, data: S.transfer + pa(safe) + p64(v), value: '0x0' } : { from: st.acc, to: safe, data: '0x', value: '0x' + v.toString(16) };
       st.busy = true; log(opis + ': simulating\u2026');
-      rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_call', params: [tx, 'latest'] }]).then(function (r) {
-        var e = napaka(r[0]);
+      var stanjeKlic = function (id) { return o.a ? klic(id, o.a, S.bal + pa(safe)) : { jsonrpc: '2.0', id: id, method: 'eth_getBalance', params: [safe, 'latest'] }; }, b0 = null;
+      var preveri = function () { return b0 == null ? Promise.resolve(false) : rpc(ch, [stanjeKlic(0)]).then(function (r) { var x = res(r[0]); return x != null && x !== '0x' && BigInt(x) >= b0 + v; }); };
+      rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_call', params: [tx, 'latest'] }, stanjeKlic(1)]).then(function (r) {
+        var e = napaka(r[0]); var bx = res(r[1]); b0 = bx != null && bx !== '0x' ? BigInt(bx) : null;
         if (e || res(r[0]) == null) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'no result') + ')');
         if (o.a && res(r[0]) !== '0x' && w(res(r[0]), 0) !== 1n) throw new Error('simulation failed \u2014 the token transfer returned false');
         log(opis + ': simulation OK, confirm in your wallet', 'ok');
         return verigaZa(ch);
-      }).then(function () { return eth().request({ method: 'eth_sendTransaction', params: [tx] }); })
+      }).then(function () { return poslji(ch, tx); })
         .then(function (hash) {
           log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
-          return cakajNa(ch, hash).then(function (rc) {
+          return cakajNa(ch, hash, preveri).then(function (rc) {
             var ok = rc && rc.status === '0x1';
-            log(opis + (ok ? ': confirmed' : !rc ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
+            log(opis + (ok ? (rc.zamenjana ? ': confirmed (the Safe balance went up; your wallet replaced the transaction)' : ': confirmed') : !rc ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
             if (st.safe === safe && st.ch === ch) nalozi();
           });
         }).catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
@@ -646,7 +651,7 @@
     rpc(p.ch, [klic(0, p.safe, ex, st.acc), hashKlic(1, p)]).then(function (r) {
       sh = res(r[1]) || null; var e = napaka(r[0]); if (e || !(res(r[0]) && w(res(r[0]), 0) === 1n)) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'execTransaction returned false') + ')');
       log(opis + ': simulation OK, confirm in your wallet', 'ok'); return verigaZa(p.ch);
-    }).then(function () { return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: p.safe, data: ex, value: '0x0' }] }); })
+    }).then(function () { return poslji(p.ch, { from: st.acc, to: p.safe, data: ex, value: '0x0' }); })
       .then(function (hash) {
         log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
         return cakajSafe(p.ch, p.safe, p.nonce, hash, sh).then(function (ok) { var iz = izidSafe(ok, p.nonce); log(opis + iz[0], iz[1], c.tx + hash); if ((ok === true || ok === 'zamenjana' || ok === 'drug') && st.pend === p) st.pend = null; if (st.ch === p.ch && enako(st.safe, p.safe)) nalozi(); else risiPend(); });
@@ -925,7 +930,7 @@
       log(opis + ': simulation OK, confirm in your wallet', 'ok');
       return verigaZa(ch);
     }).then(function () {
-      return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: safe, data: ex, value: '0x0' }] });
+      return poslji(ch, { from: st.acc, to: safe, data: ex, value: '0x0' });
     }).then(function (hash) {
       log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
       return cakajSafe(ch, safe, n0, hash, sh).then(function (ok) {
@@ -1336,16 +1341,32 @@
       return eth().request({ method: 'wallet_addEthereumChain', params: [c.add] }).then(stikalo);
     }).then(function () { st.walletCh = c.hex; osveziAcc(); });
   }
-  function cakajNa(ch, hash) {
+  // 2.0.5: optional preveri() -> Promise<boolean>: true once the result is visible on chain even if the wallet
+  // replaced (sped up) the transaction, so this hash is never mined
+  function cakajNa(ch, hash, preveri) {
     return new Promise(function (ok) {
       var n = 0;
-      (function poll() {
+      function naprej() { if (++n < 90) setTimeout(poll, 4000); else ok(null); }
+      function poll() {
         rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getTransactionReceipt', params: [hash] }]).then(function (r) {
           var rc = res(r[0]); if (rc) { ok(rc); return; }
-          if (++n < 90) setTimeout(poll, 4000); else ok(null);
-        }, function () { if (++n < 90) setTimeout(poll, 4000); else ok(null); });
-      })();
+          if (!preveri) { naprej(); return; }
+          preveri().then(function (da) { if (da) ok({ status: '0x1', logs: [], zamenjana: true }); else naprej(); }, naprej);
+        }, naprej);
+      }
+      poll();
     });
+  }
+  // 2.0.5: on the PulseChain testnet wallets often pick a priority fee of ~0 (its RPC suggests nonsense fees), and the
+  // transaction never gets mined. There this page suggests 2 gwei priority and 2 x base fee + 2 gwei max; the wallet can
+  // still change it. On PulseChain and Ethereum nothing is added: the wallet's own estimate is used.
+  function poslji(ch, tx) {
+    var t = {}; Object.keys(tx).forEach(function (k) { t[k] = tx[k]; });
+    var pred = ch !== 'tpls' ? Promise.resolve() : rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getBlockByNumber', params: ['latest', false] }]).then(function (r) {
+      var bl = res(r[0]); if (!bl || !bl.baseFeePerGas) return;
+      var tip = 2000000000n; t.maxPriorityFeePerGas = '0x' + tip.toString(16); t.maxFeePerGas = '0x' + (BigInt(bl.baseFeePerGas) * 2n + tip).toString(16);
+    }, function () {});
+    return pred.then(function () { return eth().request({ method: 'eth_sendTransaction', params: [t] }); });
   }
   function risiCreate() {
     var box = $('sm-create'); box.textContent = '';
@@ -1427,13 +1448,14 @@
         log(opis + ': simulation OK, new Safe will be ' + naslov + (pogodbe.length ? ' (owner ' + pogodbe.map(kratko).join(', ') + ' is a contract)' : '') + ' \u2014 confirm in your wallet', 'ok');
         return verigaZa(ch);
       }).then(function () {
-        return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: SF.factory, data: data, value: '0x0' }] });
+        return poslji(ch, { from: st.acc, to: SF.factory, data: data, value: '0x0' });
       }).then(function (hash) {
         log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
-        return cakajNa(ch, hash).then(function (rc) {
+        var preveri = function () { return rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getCode', params: [naslov, 'latest'] }]).then(function (r) { var k = res(r[0]); return !!k && k !== '0x'; }); };
+        return cakajNa(ch, hash, preveri).then(function (rc) {
           var ok = rc && rc.status === '0x1', ustvarjen = null;
           if (ok) (rc.logs || []).forEach(function (l) { if (enako(l.address, SF.factory) && l.topics && l.topics[0] === SF.evCreate) ustvarjen = checksum('0x' + l.data.slice(26, 66)); });
-          log(opis + (ok ? ': confirmed \u2014 ' + (ustvarjen || naslov) : !rc ? NEPOTRJENO.replace('Press Load to check.', 'Check the address ' + naslov + ' with Load later.') : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
+          log(opis + (ok ? ': confirmed \u2014 ' + (ustvarjen || naslov) + (rc.zamenjana ? ' (your wallet replaced the transaction)' : '') : !rc ? NEPOTRJENO.replace('Press Load to check.', 'Check the address ' + naslov + ' with Load later.') : ': FAILED on chain'), ok ? 'ok' : !rc ? 'wait' : 'err', c.tx + hash);
           if (ok) {
             var a = ustvarjen || naslov; cr.last = { ow: p.ow, T: p.T, salt: salt };
             rez.appendChild(el('div', 'sm-ok', 'New Safe created on ' + c.name + ': ' + a));
