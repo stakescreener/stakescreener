@@ -77,6 +77,8 @@
  * started on; no stale Safe data while a new one loads; stricter checks of the request.
  *
  * 2.0.3 (20 Dec 2026): the Copy buttons confirm on the button itself ("Copied \u2713", or "Press Ctrl+C to copy").
+ * 2.0.4 (20 Dec 2026): when the wallet replaces (speeds up) a Safe transaction, the page still sees it executed: it also
+ * watches the Safe nonce and looks for ExecutionSuccess with this exact Safe transaction hash.
  */
 (function () {
   'use strict';
@@ -640,14 +642,14 @@
     if (sigs.length < T) return;
     sigs.sort(function (a, b) { var x = BigInt(a.o), y = BigInt(b.o); return x < y ? -1 : x > y ? 1 : 0; });
     var ex = execSig(p, '0x' + sigs.slice(0, T).map(function (x) { return x.s.slice(2); }).join('')), c = CH[p.ch], opis = 'Execute: ' + opisi(p.ch, p.to, p.value, p.data, p.op);
-    st.busy = true; log(opis + ': simulating\u2026');
-    rpc(p.ch, [klic(0, p.safe, ex, st.acc)]).then(function (r) {
-      var e = napaka(r[0]); if (e || !(res(r[0]) && w(res(r[0]), 0) === 1n)) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'execTransaction returned false') + ')');
+    st.busy = true; log(opis + ': simulating\u2026'); var sh = null;
+    rpc(p.ch, [klic(0, p.safe, ex, st.acc), hashKlic(1, p)]).then(function (r) {
+      sh = res(r[1]) || null; var e = napaka(r[0]); if (e || !(res(r[0]) && w(res(r[0]), 0) === 1n)) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'execTransaction returned false') + ')');
       log(opis + ': simulation OK, confirm in your wallet', 'ok'); return verigaZa(p.ch);
     }).then(function () { return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: p.safe, data: ex, value: '0x0' }] }); })
       .then(function (hash) {
         log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
-        return cakaj(hash, p.ch).then(function (ok) { log(opis + (ok ? ': confirmed' : ok === null ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : ok === null ? 'wait' : 'err', c.tx + hash); if (ok && st.pend === p) st.pend = null; if (st.ch === p.ch && enako(st.safe, p.safe)) nalozi(); else risiPend(); });
+        return cakajSafe(p.ch, p.safe, p.nonce, hash, sh).then(function (ok) { var iz = izidSafe(ok, p.nonce); log(opis + iz[0], iz[1], c.tx + hash); if ((ok === true || ok === 'zamenjana' || ok === 'drug') && st.pend === p) st.pend = null; if (st.ch === p.ch && enako(st.safe, p.safe)) nalozi(); else risiPend(); });
       }).catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
       .then(function () { st.busy = false; });
   }
@@ -911,8 +913,10 @@
     if (st.d.threshold !== 1) { zacniPodpis(to, value, data, opis, op); return; }   // 2.0.0: collect signatures
     st.busy = true;
     var ch = st.ch, safe = st.safe, c = CH[ch], ex = execData(to, value, data, st.acc, op);   // 2.0.2: chain and Safe fixed for this action
+    var n0 = st.d.nonce, sh = null;
     log(opis + ': simulating\u2026');
-    rpc(ch, [klic(0, safe, ex, st.acc), klic(1, to, data, safe)]).then(function (r) {
+    rpc(ch, [klic(0, safe, ex, st.acc), klic(1, to, data, safe), hashKlic(2, { safe: safe, to: to, value: BigInt(value || 0), data: data || '0x', op: op || 0, nonce: n0 })]).then(function (r) {
+      sh = res(r[2]) || null;
       var napE = napaka(r[0]), ok = res(r[0]) && w(res(r[0]), 0) === 1n;
       if (napE || !ok) {
         var inner = op ? null : napaka(r[1]);   // a direct call says nothing for a delegatecall batch
@@ -924,8 +928,8 @@
       return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: safe, data: ex, value: '0x0' }] });
     }).then(function (hash) {
       log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
-      return cakaj(hash, ch).then(function (ok) {
-        log(opis + (ok ? ': confirmed' : ok === null ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : ok === null ? 'wait' : 'err', c.tx + hash);
+      return cakajSafe(ch, safe, n0, hash, sh).then(function (ok) {
+        var iz = izidSafe(ok, n0); log(opis + iz[0], iz[1], c.tx + hash); ok = ok === true || ok === 'zamenjana';
         if (st.ch === ch && enako(st.safe, safe)) nalozi();
         if (ok && $('sm-fres').childNodes.length && jeNaslov($('sm-fown').value.trim())) najdi();
       });
@@ -945,7 +949,41 @@
         }, function () { if (++n < 90) setTimeout(poll, 4000); else ok(null); });
       })();
     });
+  }  // 2.0.4: a wallet may replace (speed up) a transaction, so its first hash is never mined. Besides that hash,
+  // watch the Safe nonce; once it moves, find ExecutionSuccess / ExecutionFailure for exactly this Safe transaction.
+  // Resolves true (mined), 'zamenjana' (executed by a replacement), false (failed), 'drug' (nonce used by another
+  // Safe transaction) or null (nothing seen in time).
+  function cakajSafe(ch, safe, nonce, hashTx, safeHash) {
+    return new Promise(function (ok) {
+      var n = 0;
+      function naprej() { if (++n < 90) setTimeout(poll, 4000); else ok(null); }
+      function poisci() {
+        rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_blockNumber', params: [] }]).then(function (r) {
+          var b = BigInt(res(r[0]) || '0x0'), od = b > 5000n ? b - 5000n : 0n;
+          return rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getLogs', params: [{ address: safe, fromBlock: '0x' + od.toString(16), toBlock: 'latest', topics: [[SEC.okEv, SEC.failEv]] }] }]);
+        }).then(function (r) {
+          var L = res(r[0]) || [], m = L.filter(function (l) { return String(l.data || '').slice(0, 66).toLowerCase() === String(safeHash).toLowerCase(); })[0];
+          ok(m ? (m.topics[0] === SEC.okEv ? 'zamenjana' : false) : 'drug');
+        }, function () { ok(null); });
+      }
+      function poll() {
+        rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getTransactionReceipt', params: [hashTx] }, klic(1, safe, S.nonce)]).then(function (r) {
+          var rc = res(r[0]); if (rc) { ok(rc.status === '0x1'); return; }
+          var cn = res(r[1]); if (cn && safeHash && BigInt(cn) > BigInt(nonce)) { poisci(); return; }
+          naprej();
+        }, naprej);
+      }
+      poll();
+    });
   }
+  function izidSafe(ok, nonce) {   // text and log class for cakajSafe results
+    if (ok === true) return [': confirmed', 'ok'];
+    if (ok === 'zamenjana') return [': confirmed (your wallet replaced the transaction, for example sped it up)', 'ok'];
+    if (ok === 'drug') return [': nonce ' + nonce + ' was used by another Safe transaction \u2014 this one was NOT executed', 'err'];
+    if (ok === null) return [NEPOTRJENO, 'wait'];
+    return [': FAILED on chain', 'err'];
+  }
+
 
   /* ---------- EIP-55 checksum (needs Keccak-256; small self-contained implementation) ---------- */
   var KRC = ['0x1', '0x8082', '0x800000000000808a', '0x8000000080008000', '0x808b', '0x80000001', '0x8000000080008081', '0x8000000000008009', '0x8a', '0x88', '0x80008009', '0x8000000a', '0x8000808b', '0x800000000000008b', '0x8000000000008089', '0x8000000000008003', '0x8000000000008002', '0x8000000000000080', '0x800a', '0x800000008000000a', '0x8000000080008081', '0x8000000000008080', '0x80000001', '0x8000000080008008'].map(BigInt);

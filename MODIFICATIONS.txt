@@ -333,4 +333,8 @@ Change log of the additions
 2026-12-20  Safe Manager 2.0.3: the Copy buttons confirm on the button itself ("Copied", or "Press Ctrl+C to
             copy" when the browser does not allow copying).
 
+2026-12-20  Safe Manager 2.0.4: when the wallet replaces (speeds up) a Safe transaction, the page still sees it
+            executed: it also watches the Safe nonce and looks for ExecutionSuccess with this exact Safe
+            transaction hash, and says when the nonce was used by another Safe transaction instead.
+
 Contact: info@stakescreener.com
