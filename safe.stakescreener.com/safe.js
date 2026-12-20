@@ -82,6 +82,8 @@
  * 2.0.5 (20 Dec 2026): PulseChain testnet only: the page suggests a priority fee (2 gwei) so wallets do not send a
  * transaction that is never mined. Creating a Safe and depositing also notice a replaced (sped up) transaction: the new
  * Safe's code appears at its address, or the Safe balance goes up.
+ * 2.0.6 (20 Dec 2026): a #sign= or #0x… link pasted into a tab where this page is already open now opens (hashchange).
+ * The chain chosen at the top is also preselected for a new Safe, and a button waiting for "I understand" says so.
  */
 (function () {
   'use strict';
@@ -1283,6 +1285,7 @@
       pred.appendChild(el('div', null, 'Before: ' + d.threshold + ' of ' + d.owners.length + ' \u2014 ' + d.owners.map(kratko).join(', ')));
       var po = el('div'); po.appendChild(el('b', null, 'After: ' + p.T + ' of ' + p.ow.length + ' \u2014 ' + p.ow.map(kratko).join(', '))); pred.appendChild(po);
       go.disabled = !ok || (p.T > 1 && !chk.checked);
+      if (ok && p.T > 1 && !chk.checked) pred.appendChild(el('div', null, 'Tick \u201cI understand\u201d below to continue.'));   // 2.0.6
       if ((p.a === 'add' || p.a === 'swap') && jeNaslov(p.n)) {
         var key = p.n.toLowerCase() + st.ch;
         if (key in kodaPomnilnik) {
@@ -1373,7 +1376,9 @@
     box.appendChild(el('div', 'sm-lbl', 'Create a new Safe'));
     var cr = { ch: 'pls', rows: [], salt: null, last: null };
     var chs = el('div', 'sm-chains');
-    Object.keys(CH).forEach(function (k) { var b = el('button', 'sm-ch' + (k === cr.ch ? ' on' : ''), CH[k].name); b.type = 'button'; b.addEventListener('click', function () { cr.ch = k; [].slice.call(chs.children).forEach(function (x) { x.classList.toggle('on', x === b); }); prikazi(); }); chs.appendChild(b); });
+    Object.keys(CH).forEach(function (k) { var b = el('button', 'sm-ch' + (k === cr.ch ? ' on' : ''), CH[k].name); b.type = 'button'; b.setAttribute('data-crch', k); b.addEventListener('click', function () { cr.ch = k; [].slice.call(chs.children).forEach(function (x) { x.classList.toggle('on', x === b); }); prikazi(); }); chs.appendChild(b); });
+    // 2.0.6: the chain chosen at the top also becomes the chain for a new Safe (it can still be changed here)
+    st.izberiCreateCh = function (k) { if (!CH[k] || cr.ch === k) return; cr.ch = k; [].slice.call(chs.children).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-crch') === k); }); prikazi(); };
     box.appendChild(chs);
     var lst = el('div'); lst.style.marginTop = '10px'; box.appendChild(lst);
     function vrstica(v) {
@@ -1424,6 +1429,7 @@
       if (pog.length) w.push('Owner ' + pog.map(kratko).join(', ') + ' is a contract on ' + CH[cr.ch].name + ' (for example another Safe), not a regular wallet. Safe Manager cannot sign for a contract owner. ' + (blok ? 'With ' + p.T + ' of ' + p.ow.length + ' its approval would be needed for every transaction, so creating this Safe is blocked here. Lower the signatures needed to at most ' + (p.ow.length - pog.length) + ', or use Safe{Wallet}.' : 'The other owners can still reach ' + p.T + (p.T === 1 ? ' signature' : ' signatures') + ' without it.'));
       if (w.length) { opoz.textContent = w.join(' '); opoz.hidden = false; }
       go.disabled = !st.acc || (p.T > 1 && !chk.checked) || blok;
+      if (st.acc && !blok && p.T > 1 && !chk.checked) pred.appendChild(el('div', null, 'Tick \u201cI understand\u201d below to continue.'));   // 2.0.6
       if (!st.acc) { pred.appendChild(el('div', null, 'Connect your wallet (top right) to create it; it pays the gas.')); }
     }
     function ustvari(pon) {
@@ -1526,6 +1532,7 @@
       b.addEventListener('click', function () {
         st.ch = b.getAttribute('data-ch');
         [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x === b); });
+        if (st.izberiCreateCh) st.izberiCreateCh(st.ch);
         if (jeNaslov($('sm-addr').value.trim())) nalozi();
       });
     });
@@ -1543,11 +1550,17 @@
       eth().on('accountsChanged', function (a) { st.acc = a && a[0] || null; osveziAcc(); if (dOk()) risi(); });
       eth().on('chainChanged', function (c) { st.walletCh = String(c).toLowerCase(); osveziAcc(); if (dOk()) risi(); });
     }
-    if (/^#sign=/.test(location.hash || '')) { odpriZahtevo('SMTX1.' + location.hash.slice(6)); return; }
+    beriHash();
+    // 2.0.6: a link pasted into a tab where this page is already open only changes the part after "#" (no reload)
+    window.addEventListener('hashchange', beriHash);
+  }
+  function beriHash() {
+    if (/^#sign=/.test(location.hash || '')) { odpriZahtevo('SMTX1.' + location.hash.slice(6)); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} return; }
     var h = (location.hash || '').slice(1).split('&');
     if (jeNaslov(h[0])) {
       $('sm-addr').value = h[0];
-      var hc = h.indexOf('eth') > 0 ? 'eth' : h.indexOf('tpls') > 0 ? 'tpls' : null; if (hc) { st.ch = hc; [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === hc); }); }
+      var hc = h.indexOf('eth') > 0 ? 'eth' : h.indexOf('tpls') > 0 ? 'tpls' : 'pls'; st.ch = hc; [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === hc); });
+      if (st.izberiCreateCh) st.izberiCreateCh(hc);
       nalozi();
     }
   }

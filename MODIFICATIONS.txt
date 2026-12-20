@@ -341,4 +341,8 @@ Change log of the additions
             do not send a transaction that is never mined. Creating a Safe and depositing also notice a replaced
             (sped up) transaction: the new Safe appears at its address, or the Safe balance goes up.
 
+2026-12-20  Safe Manager 2.0.6: a #sign= or #0x... link pasted into a tab where the page is already open now opens;
+            the chain chosen at the top is also preselected for a new Safe; a button that waits for
+            "I understand" says so. Found with an automated test user on the PulseChain testnet.
+
 Contact: info@stakescreener.com
