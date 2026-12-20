@@ -53,6 +53,9 @@
  * 1.6.3 (19 Dec 2026): a transaction that is not confirmed within 6 minutes is no longer reported as "FAILED on
  * chain" (it may still be pending, or was sped up or cancelled in the wallet); only a reverted one is. Send notes
  * that the gas is paid by the connected wallet, not by the Safe.
+ *
+ * 1.7.0 (20 Dec 2026): in the local package only (127.0.0.1 / localhost) you can set your own PulseChain RPC, e.g.
+ * PulseChain Lite RPC; it is checked (chain id 369), tried first, and the public RPCs remain the fallback.
  */
 (function () {
   'use strict';
@@ -110,6 +113,7 @@
 
   function rpc(ch, klici) {
     var urls = CH[ch].rpc, i = 0;
+    if (ch === 'pls' && mojRpc()) urls = [mojRpc()].concat(urls);   // 1.7.0: own node first (local package only)
     function poskus() {
       if (i >= urls.length) return Promise.reject(new Error('RPC not reachable (' + CH[ch].name + ')'));
       var ac = new AbortController(), t = setTimeout(function () { ac.abort(); }, 20000);
@@ -965,6 +969,54 @@
     st.osveziCreate = prikazi;
   }
 
+  /* ---------- 1.7.0: your own PulseChain RPC (local package only) ---------- */
+  // When the page runs from the local package (127.0.0.1 / localhost), you can point it at your own PulseChain node,
+  // e.g. PulseChain Lite RPC. It is tried first; if it does not answer, the public RPCs are used as before.
+  // Only http(s)://127.0.0.1 or localhost with a port is accepted (the local server's CSP allows nothing else), and
+  // the node must answer eth_chainId = 369. The website (HTTPS) cannot reach a local HTTP node, so it is hidden there.
+  var LOKALNO = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+  var K_RPC = 'sm_rpc_pls';
+  function mojRpc() { if (!LOKALNO) return ''; try { return localStorage.getItem(K_RPC) || ''; } catch (e) { return ''; } }
+  function jeLokalniRpc(u) { return /^https?:\/\/(127\.0\.0\.1|localhost):\d{2,5}(\/[^\s]*)?$/.test(u || ''); }
+  function risiRpc() {
+    var box = $('sm-rpc'); if (!box || !LOKALNO) return;
+    box.hidden = false; box.textContent = '';
+    box.appendChild(el('div', 'sm-lbl', 'Your own PulseChain RPC (local version only)'));
+    var r = el('div', 'sm-row');
+    var inp = el('input', 'sm-in'); inp.placeholder = 'http://127.0.0.1:8545'; inp.spellcheck = false; inp.value = mojRpc();
+    var st1 = el('div', 'sm-stat');
+    function preveri(u) {
+      st1.textContent = 'Checking ' + u + '\u2026'; st1.className = 'sm-stat';
+      var ac = new AbortController(), t = setTimeout(function () { ac.abort(); }, 8000);
+      return fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ac.signal,
+        body: JSON.stringify([{ jsonrpc: '2.0', id: 0, method: 'eth_chainId', params: [] }, { jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }]) })
+        .then(function (x) { clearTimeout(t); if (!x.ok) throw new Error('HTTP ' + x.status); return x.json(); })
+        .then(function (j) {
+          var po = {}; (Array.isArray(j) ? j : []).forEach(function (y) { po[y.id] = y.result; });
+          if (String(po[0]).toLowerCase() !== '0x171') throw new Error('this node is not PulseChain (chain id ' + (po[0] ? parseInt(po[0], 16) : '?') + ', expected 369)');
+          return parseInt(po[1], 16);
+        });
+    }
+    var shrani = gumb('Use it', 'sm-btn-p', function () {
+      var u = inp.value.trim().replace(/\/+$/, '');
+      if (!jeLokalniRpc(u)) { st1.textContent = 'Enter a local address such as http://127.0.0.1:8545 (127.0.0.1 or localhost with a port).'; st1.className = 'sm-stat err'; return; }
+      preveri(u).then(function (b) {
+        try { localStorage.setItem(K_RPC, u); } catch (e) {}
+        st1.textContent = 'Using your RPC first (PulseChain, block ' + b.toLocaleString('en-US') + '). If it stops answering, the public RPCs are used.'; st1.className = 'sm-stat ok';
+        if (st.safe && st.ch === 'pls') nalozi();
+      }, function (e) {
+        var mreza = e.name === 'AbortError' || e instanceof TypeError;
+        st1.textContent = 'Not used: ' + (e.name === 'AbortError' ? 'no answer in 8 s' : (e.message || e)) + '.' + (mreza ? ' Is the node running? It must also allow requests from ' + location.origin + ' (CORS).' : ''); st1.className = 'sm-stat err';
+      });
+    });
+    var brisi = gumb('Stop using', null, function () { try { localStorage.removeItem(K_RPC); } catch (e) {} inp.value = ''; st1.textContent = 'Public RPCs only.'; st1.className = 'sm-stat'; if (st.safe && st.ch === 'pls') nalozi(); });
+    r.appendChild(inp); r.appendChild(shrani); r.appendChild(brisi); box.appendChild(r); box.appendChild(st1);
+    box.appendChild(el('div', 'sm-stat', 'For example PulseChain Lite RPC on this computer. It is tried first for PulseChain; Ethereum, the testnet and "Find" still use public services. Your wallet sends transactions through its own RPC \u2014 set your node there too if you want that path independent as well.'));
+    var u0 = mojRpc();
+    if (u0) preveri(u0).then(function (b) { st1.textContent = 'Using your RPC first (PulseChain, block ' + b.toLocaleString('en-US') + ').'; st1.className = 'sm-stat ok'; }, function (e) { st1.textContent = 'Saved RPC is not answering (' + (e.message || e) + ') \u2014 the public RPCs are used.'; st1.className = 'sm-stat err'; });
+    else st1.textContent = 'Public RPCs only.';
+  }
+
   /* ---------- start ---------- */
   function zacni() {
     [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (b) {
@@ -978,6 +1030,7 @@
     $('sm-addr').addEventListener('keydown', function (e) { if (e.key === 'Enter') nalozi(); });
     $('sm-connect').addEventListener('click', povezi);
     risiCreate();
+    risiRpc();
     $('sm-fgo').addEventListener('click', najdi);
     $('sm-fown').addEventListener('keydown', function (e) { if (e.key === 'Enter') najdi(); });
     $('sm-fme').addEventListener('click', function () { if (st.acc) { $('sm-fown').value = st.acc; najdi(); } else { fstat('Connect your wallet first (top right), or paste the owner address.', true); } });

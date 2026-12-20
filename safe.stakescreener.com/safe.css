@@ -82,3 +82,4 @@ table.sm-t{width:100%;border-collapse:collapse;font-size:13.5px}
 .sm-disc ul{margin:0;padding-left:20px;color:var(--dim);font-size:13.5px;line-height:1.7}
 .sm-disc li{margin:0 0 6px}.sm-disc b{color:var(--txt)}
 .sm-lbl-gap{margin-top:16px}
+.sm-stat.ok{color:#5eead4}

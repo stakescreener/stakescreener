@@ -296,4 +296,9 @@ Change log of the additions
             in the list gets an "OWNER - <Safe name> - PLS/ETH" badge; a click scrolls to that Safe. Uses the
             owner data already read for the SAFE badge, no extra calls. gp-theme.css: style for it.
 
+2026-12-20  Safe Manager 1.7.0: in the local package only (page served from 127.0.0.1 or localhost) you can set
+            your own PulseChain RPC, e.g. PulseChain Lite RPC. Only a local address is accepted, the node must
+            answer chain id 369, it is tried first and the public RPCs stay the fallback. Hidden on the website.
+            Local serve.py CSP allows http://127.0.0.1:* and http://localhost:*.
+
 Contact: info@stakescreener.com
