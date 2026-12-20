@@ -314,4 +314,10 @@ Change log of the additions
             batches, Safe contract upgrades and SafeDAO calls, and flags a DELEGATECALL to anything but the
             official MultiSend contracts.
 
+2026-12-20  Safe Manager 2.0.0: Safes that need several signatures, without a server. An owner signs the Safe
+            transaction (EIP-712, no gas) and passes a signing request (text or a link whose data stays after "#")
+            to the other owners. Each owner sees the action decoded from its data, signs, and the last one executes
+            it (one signature plus the executor's approval). Every signature is checked on chain against the
+            owners, used nonces are flagged, and execution is simulated first.
+
 Contact: info@stakescreener.com

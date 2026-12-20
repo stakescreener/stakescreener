@@ -64,6 +64,10 @@
  * 1.9.0 (20 Dec 2026): Batch - several stake actions (mint HDRN, mint COM, end) in one Safe transaction through the
  * official MultiSendCallOnly 1.3.0 (delegatecall, plain calls only), simulated as a whole first. History decodes
  * MultiSend batches and flags a DELEGATECALL to anything but the official MultiSend contracts.
+ *
+ * 2.0.0 (20 Dec 2026): Safes that need several signatures. An owner signs the Safe transaction (EIP-712, no gas) and
+ * passes a signing request (text or a #sign= link) to the other owners; they see it decoded, sign, and the last one
+ * executes. Signatures are checked with the ecrecover precompile against the owners; execution is simulated first.
  */
 (function () {
   'use strict';
@@ -259,7 +263,8 @@
     d.owners.forEach(function (x) { o.appendChild(el('div', enako(x, st.acc) ? 'sm-me' : null, x + (enako(x, st.acc) ? '  \u2190 connected' : ''))); });
     box.appendChild(o);
     var msg;
-    if (d.threshold !== 1) msg = el('div', 'sm-warn', 'This Safe needs ' + d.threshold + ' signatures. This page shows it read-only; use Safe{Wallet} to collect the signatures.');
+    if (d.threshold !== 1 && jazLastnik()) msg = el('div', 'sm-ok', 'This Safe needs ' + d.threshold + ' of ' + d.owners.length + ' signatures. Each action you start here is signed by you (no gas) and becomes a signing request for the other owners; the last one executes it.');
+    else if (d.threshold !== 1 && !st.acc) msg = el('div', 'sm-warn', 'This Safe needs ' + d.threshold + ' signatures. Connect an owner wallet to start a signing request, or open one another owner sent you.');
     else if (!st.acc) msg = el('div', 'sm-warn', 'Connect a wallet that is one of the owners above to start or end stakes, mint or send.');
     else if (!jazLastnik()) msg = el('div', 'sm-warn', 'The connected wallet ' + kratko(st.acc) + ' is not an owner of this Safe on ' + c.name + '. Switch to an owner account in your wallet.');
     else if (st.walletCh !== c.hex) msg = el('div', 'sm-warn', 'Your wallet is on another network. Actions will ask it to switch to ' + c.name + '.');
@@ -288,7 +293,7 @@
       else { c6.appendChild(el('span', null, fmt(e.ret, 8) + ' HEX')); c6.appendChild(el('span', 'sm-sub', e.late ? 'late penalty ' + fmt(e.penalty, 8) : 'no penalty \u2014 due')); }
       r.appendChild(c6);
       r.appendChild(el('td', null, s.hdrn != null ? fmt(s.hdrn, 9, 0) : '\u2014'));
-      var c8 = el('td', 'sm-act'), acts = el('div', 'sm-acts'), ok = lahkoPisem() || (jazLastnik() && st.d.threshold === 1);
+      var c8 = el('td', 'sm-act'), acts = el('div', 'sm-acts'), ok = jazLastnik();
       if (e.early) acts.appendChild(gumb('Emergency end (EES)', 'sm-btn-w', function () { eesPotrdi(s, c8); }, !ok));
       else acts.appendChild(gumb('End stake', 'sm-btn-p', function () { izvedi(HEX, 0n, S.stakeEnd + p64(s.idx) + p64(s.id), 'End stake #' + s.id); }, !ok));
       acts.appendChild(gumb('Mint HDRN', null, function () { izvedi(HDRN, 0n, S.mintNative + p64(s.idx) + p64(s.id), 'Mint HDRN for #' + s.id); }, !ok || !(s.hdrn > 0n)));
@@ -325,7 +330,7 @@
     var max = gumb('Max', null, function () { amt.value = (Number(bal) / 1e8).toString(); prikazi(); });
     var dni = el('input', 'sm-in sm-sm'); dni.placeholder = 'Days (1-5555)'; dni.inputMode = 'numeric';
     var info = el('div', 'sm-stat');
-    var ok = jazLastnik() && d.threshold === 1;
+    var ok = jazLastnik();
     function preveri() {
       var h = vNajmanjse(amt.value, 8), t = String(dni.value).trim(), n = Number(t);
       if (h == null || h <= 0n) return { e: 'Enter a HEX amount.' };
@@ -374,7 +379,7 @@
       var rcp = to.value.trim();
       if (o.a) izvedi(o.a, 0n, S.transfer + pa(rcp) + p64(v), 'Send ' + amt.value + ' ' + o.k + ' to ' + kratko(rcp));
       else izvedi(rcp, v, '0x', 'Send ' + amt.value + ' ' + o.k + ' to ' + kratko(rcp));
-    }, !(jazLastnik() && d.threshold === 1));
+    }, !jazLastnik());
     row.appendChild(sel); row.appendChild(to); row.appendChild(amt); row.appendChild(max); row.appendChild(send);
     box.appendChild(row);
     var prazen = opts.every(function (o) { return !(o.bal > 0n); });
@@ -453,6 +458,146 @@
   }
 
 
+  /* ---------- 2.0.0: Safes that need several signatures - no server ---------- */
+  // Owner A builds the action as usual; instead of sending, A signs the Safe transaction (EIP-712, no gas) and gets a
+  // "signing request" (text or a link whose data sits after "#", which browsers never send to a server). Owner B opens
+  // it, sees in plain words what it does (decoded from the data itself), and signs too - or, if B's signature is the
+  // last one needed, executes it directly. Every signature is checked on chain (ecrecover precompile) against the
+  // owners, and the final transaction is simulated before it is sent.
+  var MS = { getHash: '0xd8d11f78', ecrec: '0x0000000000000000000000000000000000000001' };
+  function b64u(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function odB64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); }
+  function zapakiraj(p) { return 'SMTX1.' + b64u(JSON.stringify({ ch: p.ch, safe: p.safe, to: p.to, value: String(p.value), data: p.data, op: p.op, nonce: p.nonce, sigs: p.sigs })); }
+  function odpakiraj(t) {
+    t = String(t || '').trim(); var i = t.indexOf('SMTX1.'); if (i < 0) throw new Error('this is not a Safe Manager signing request');
+    var o = JSON.parse(odB64u(t.slice(i + 6).replace(/[^A-Za-z0-9\-_]/g, '')));
+    if (!CH[o.ch] || !jeNaslov(o.safe) || !jeNaslov(o.to) || !/^0x([0-9a-fA-F]{2})*$/.test(o.data) || !(o.op === 0 || o.op === 1) || !/^\d+$/.test(String(o.value)) || !(o.nonce >= 0)) throw new Error('the signing request is damaged');
+    o.value = BigInt(o.value); o.sigs = (o.sigs || []).filter(function (x) { return x && jeNaslov(x.o) && /^0x[0-9a-fA-F]{130}$/.test(x.s); });
+    return o;
+  }
+  function tipski(p) {
+    return { types: { EIP712Domain: [{ name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
+      SafeTx: [{ name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'data', type: 'bytes' }, { name: 'operation', type: 'uint8' }, { name: 'safeTxGas', type: 'uint256' }, { name: 'baseGas', type: 'uint256' }, { name: 'gasPrice', type: 'uint256' }, { name: 'gasToken', type: 'address' }, { name: 'refundReceiver', type: 'address' }, { name: 'nonce', type: 'uint256' }] },
+      primaryType: 'SafeTx', domain: { chainId: CH[p.ch].id, verifyingContract: checksum(p.safe) },
+      message: { to: checksum(p.to), value: String(p.value), data: p.data, operation: p.op, safeTxGas: '0', baseGas: '0', gasPrice: '0', gasToken: ZERO, refundReceiver: ZERO, nonce: String(p.nonce) } };
+  }
+  function hashKlic(id, p) {
+    var body = p.data.slice(2), pad = body + '0'.repeat((64 - (body.length % 64)) % 64);
+    return klic(id, p.safe, MS.getHash + pa(p.to) + p64(p.value) + p64(320) + p64(p.op) + p64(0) + p64(0) + p64(0) + pa(ZERO) + pa(ZERO) + p64(p.nonce) + p64(body.length / 2) + pad);
+  }
+  function ecKlic(id, hash, sig) {   // ecrecover(hash, v, r, s) through the precompile
+    var s = sig.slice(2); return klic(id, MS.ecrec, hash + p64(parseInt(s.slice(128, 130), 16)) + s.slice(0, 64) + s.slice(64, 128));
+  }
+  function execSig(p, sigs) {   // execTransaction with the given signature bytes
+    var body = p.data.slice(2), len = body.length / 2, pad = body + '0'.repeat((64 - (body.length % 64)) % 64), sg = sigs.slice(2);
+    var sgPad = sg + '0'.repeat((64 - (sg.length % 64)) % 64), dataOff = 320, sigOff = dataOff + 32 + pad.length / 2;
+    return S.exec + pa(p.to) + p64(p.value) + p64(dataOff) + p64(p.op) + p64(0) + p64(0) + p64(0) + pa(ZERO) + pa(ZERO) + p64(sigOff) + p64(len) + pad + p64(sg.length / 2) + sgPad;
+  }
+  function povezava(koda) { return location.origin + location.pathname + '#sign=' + koda.slice(6); }
+  function zacniPodpis(to, value, data, opis, op) {
+    if (st.busy) return; if (!st.acc) { povezi(); return; }
+    if (!jazLastnik()) { stat('The connected wallet is not an owner of this Safe on ' + CH[st.ch].name + '.', true); return; }
+    var p = { ch: st.ch, safe: st.safe.toLowerCase(), to: to.toLowerCase(), value: BigInt(value || 0), data: data || '0x', op: op || 0, nonce: st.d.nonce, sigs: [] };
+    st.busy = true; log(opis + ': checking\u2026');
+    var pre = op ? Promise.resolve() : rpc(st.ch, [klic(0, to, p.data, st.safe)]).then(function (r) { var e = napaka(r[0]); if (e) throw new Error('the action would fail \u2014 nothing was signed (' + e + ')'); });
+    pre.then(function () { return zamenjajVerigo(); })
+      .then(function () { log(opis + ': sign it in your wallet (no gas, nothing is sent)', 'ok'); return podpisiP(p); })
+      .then(function () { st.pend = p; log(opis + ': signed \u2014 pass the signing request to the other owners', 'ok'); risiPend(); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} })
+      .catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
+      .then(function () { st.busy = false; });
+  }
+  function podpisiP(p) {   // ask the wallet for an EIP-712 signature and check who signed it
+    var hash;
+    return rpc(p.ch, [hashKlic(0, p)]).then(function (r) {
+      hash = res(r[0]); if (!hash || hash.length !== 66) throw new Error('could not compute the Safe transaction hash');
+      return eth().request({ method: 'eth_signTypedData_v4', params: [st.acc, JSON.stringify(tipski(p))] });
+    }).then(function (sig) {
+      sig = String(sig || ''); if (!/^0x[0-9a-fA-F]{130}$/.test(sig)) throw new Error('the wallet returned no valid signature');
+      var v = parseInt(sig.slice(130), 16); if (v < 27) sig = sig.slice(0, 130) + (v + 27).toString(16);
+      return rpc(p.ch, [ecKlic(0, hash, sig)]).then(function (r) {
+        var who = naslovIz(res(r[0]) || '');
+        if (!enako(who, st.acc)) throw new Error('the signature is not from ' + kratko(st.acc) + ' \u2014 not saved');
+        p.sigs = p.sigs.filter(function (x) { return !enako(x.o, st.acc); }).concat([{ o: st.acc.toLowerCase(), s: sig }]);
+      });
+    });
+  }
+  function odpriZahtevo(t) {
+    var p; try { p = odpakiraj(t); } catch (e) { stat(e.message || String(e), true); return; }
+    st.pend = p; st.ch = p.ch;
+    [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === p.ch); });
+    $('sm-addr').value = checksum(p.safe); nalozi();
+  }
+  function risiPend() {
+    var box = $('sm-pend'), p = st.pend; box.hidden = false; box.textContent = '';
+    box.appendChild(el('div', 'sm-lbl', 'Signing request \u2014 Safe transactions that need several signatures'));
+    if (!p) {
+      box.appendChild(el('div', 'sm-stat', 'Got a signing request from another owner? Paste it here (or open the link they sent).'));
+      var r0 = el('div', 'sm-row'), ta = el('input', 'sm-in'); ta.placeholder = 'SMTX1.\u2026'; ta.spellcheck = false;
+      r0.appendChild(ta); r0.appendChild(gumb('Open', 'sm-btn-p', function () { odpriZahtevo(ta.value); })); box.appendChild(r0); return;
+    }
+    var c = CH[p.ch], d = st.d, ok = d && enako(st.safe, p.safe) && st.ch === p.ch;
+    var g = el('div', 'sm-pg');
+    function vr(k, v, cls) { var x = el('div', 'sm-prow'); x.appendChild(el('span', 'sm-k', k)); x.appendChild(el('span', cls || null, v)); g.appendChild(x); }
+    vr('Chain', c.name); vr('Safe', checksum(p.safe));
+    vr('What', opisi(p.ch, p.to, p.value, p.data, p.op), (p.op === 1 && !(enako(p.to, MULTI.callOnly) || enako(p.to, MULTI.full))) ? 'sm-bees' : 'sm-pwhat');
+    box.appendChild(g);
+    var stv = el('div', 'sm-stat'); box.appendChild(stv);
+    if (!ok) { stv.textContent = 'Loading the Safe\u2026'; return; }
+    var lst = el('div'); box.appendChild(lst);
+    var act = el('div', 'sm-acts'); act.style.marginTop = '8px'; box.appendChild(act);
+    var izhod = el('div'); box.appendChild(izhod);
+    rpc(p.ch, [hashKlic(0, p)]).then(function (r) {
+      var hash = res(r[0]); if (!hash) throw new Error('could not compute the transaction hash');
+      return (p.sigs.length ? rpc(p.ch, p.sigs.map(function (x, i) { return ecKlic(i, hash, x.s); })) : Promise.resolve([])).then(function (r2) {
+        var veljavni = p.sigs.filter(function (x, i) { var who = naslovIz(res(r2[i]) || ''); return enako(who, x.o) && d.owners.some(function (o) { return enako(o, who); }); });
+        p.sigs = veljavni;
+        var T = d.threshold, n = veljavni.length, jaz = jazLastnik(), podpisal = jaz && veljavni.some(function (x) { return enako(x.o, st.acc); });
+        var nn = Number(p.nonce), cn = d.nonce;
+        stv.textContent = 'Nonce ' + nn + (nn === cn ? ' (next to execute)' : nn < cn ? ' \u2014 ALREADY USED: this request was executed or replaced and can no longer be executed' : ' \u2014 waits until nonce ' + cn + ' is executed first') + ' \u00b7 hash ' + hash.slice(0, 10) + '\u2026' + hash.slice(-6);
+        stv.className = 'sm-stat' + (nn !== cn ? ' err' : '');
+        lst.appendChild(el('div', 'sm-k', 'Signatures: ' + n + ' of ' + T + ' needed'));
+        d.owners.forEach(function (o) { var s = veljavni.some(function (x) { return enako(x.o, o); }); lst.appendChild(el('div', s ? 'sm-chk ok' : 'sm-chk', (s ? '\u2713 ' : '\u2014 ') + o + (enako(o, st.acc) ? '  \u2190 connected' : ''))); });
+        var zadnji = jaz && !podpisal && n + 1 >= T;
+        if (jaz && !podpisal && !zadnji) act.appendChild(gumb('Sign', 'sm-btn-p', function () {
+          if (st.busy) return; st.busy = true;
+          zamenjajVerigo().then(function () { return podpisiP(p); }).then(function () { log('Signed the request (nonce ' + nn + ')', 'ok'); risiPend(); }, function (e) { log('Sign: ' + (e && (e.message || e.code) || e), 'err'); }).then(function () { st.busy = false; });
+        }, nn < cn));
+        var lahkoIzv = nn === cn && (n >= T || zadnji);
+        act.appendChild(gumb(zadnji ? 'Sign and execute' : 'Execute', 'sm-btn-p', function () { izvediPend(p, T); }, !lahkoIzv || !st.acc));
+        if (!st.acc) act.appendChild(el('span', 'sm-stat', 'Connect a wallet to sign or execute.'));
+        else if (!jaz && n < T) act.appendChild(el('span', 'sm-stat', 'Your connected wallet is not an owner; it can execute once ' + T + ' owners have signed.'));
+        // the request to pass on
+        var koda = zapakiraj(p);
+        izhod.appendChild(el('div', 'sm-k', 'Pass this on to the other owners (it contains no secret):'));
+        var tx = el('textarea', 'sm-in sm-code'); tx.readOnly = true; tx.value = povezava(koda); izhod.appendChild(tx);
+        var r3 = el('div', 'sm-acts'); r3.style.marginTop = '6px';
+        r3.appendChild(gumb('Copy link', null, function () { try { navigator.clipboard.writeText(povezava(koda)); } catch (e) { tx.select(); } }));
+        r3.appendChild(gumb('Copy request text', null, function () { try { navigator.clipboard.writeText(koda); } catch (e) {} }));
+        r3.appendChild(gumb('Close', null, function () { st.pend = null; risiPend(); }));
+        izhod.appendChild(r3);
+        izhod.appendChild(el('div', 'sm-stat', 'The link carries the request after "#", which a browser never sends to a server. Whoever opens it sees what the transaction does, decoded from its data. A signature only approves exactly this transaction with this nonce.'));
+      });
+    }).catch(function (e) { stv.textContent = 'Could not check the request: ' + (e.message || e); stv.className = 'sm-stat err'; });
+  }
+  function izvediPend(p, T) {
+    if (st.busy) return; if (!st.acc) { povezi(); return; }
+    var sigs = p.sigs.slice(), jaz = jazLastnik();
+    if (sigs.length < T && jaz && !sigs.some(function (x) { return enako(x.o, st.acc); })) sigs.push({ o: st.acc.toLowerCase(), s: '0x' + pa(st.acc) + p64(0) + '01' });   // approved by the sender
+    if (sigs.length < T) return;
+    sigs.sort(function (a, b) { var x = BigInt(a.o), y = BigInt(b.o); return x < y ? -1 : x > y ? 1 : 0; });
+    var ex = execSig(p, '0x' + sigs.slice(0, T).map(function (x) { return x.s.slice(2); }).join('')), c = CH[p.ch], opis = 'Execute: ' + opisi(p.ch, p.to, p.value, p.data, p.op);
+    st.busy = true; log(opis + ': simulating\u2026');
+    rpc(p.ch, [klic(0, p.safe, ex, st.acc)]).then(function (r) {
+      var e = napaka(r[0]); if (e || !(res(r[0]) && w(res(r[0]), 0) === 1n)) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'execTransaction returned false') + ')');
+      log(opis + ': simulation OK, confirm in your wallet', 'ok'); return zamenjajVerigo();
+    }).then(function () { return eth().request({ method: 'eth_sendTransaction', params: [{ from: st.acc, to: p.safe, data: ex, value: '0x0' }] }); })
+      .then(function (hash) {
+        log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
+        return cakaj(hash).then(function (ok) { log(opis + (ok ? ': confirmed' : ok === null ? NEPOTRJENO : ': FAILED on chain'), ok ? 'ok' : ok === null ? 'wait' : 'err', c.tx + hash); if (ok) st.pend = null; nalozi(); });
+      }).catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
+      .then(function () { st.busy = false; });
+  }
+
   /* ---------- 1.9.0: batch - several stake actions in one transaction ---------- */
   // The Safe delegatecalls the official MultiSendCallOnly 1.3.0 contract (same address on every chain here), which can
   // only make plain CALLs. Mints go first (HDRN and COM need the stake still running), then the stake ends from the
@@ -471,7 +616,7 @@
     return out;
   }
   function risiBatch(box) {
-    var d = st.d, ok = jazLastnik() && d.threshold === 1, izb = [];
+    var d = st.d, ok = jazLastnik(), izb = [];
     var moznosti = 0; d.stakes.forEach(function (s) { moznosti += 1 + (s.hdrn > 0n ? 1 : 0) + (s.comS ? 1 : 0) + (s.comE ? 1 : 0); });
     if (moznosti < 2) return;
     var bx = el('div', 'sm-batch'); bx.appendChild(el('div', 'sm-lbl', 'Batch \u2014 several actions in one transaction'));
@@ -667,7 +812,7 @@
     box.appendChild(el('div', 'sm-stat', 'Read-only. The explorer or Safe service sees which Safe you look up.'));
   }
 
-  function risi() { risiInfo(); risiVarnost(); risiDeposit(); risiStake(); risiStart(); risiSafeTok(); risiSend(); risiOwners(); risiZgodovino(); }
+  function risi() { risiPend(); risiInfo(); risiVarnost(); risiDeposit(); risiStake(); risiStart(); risiSafeTok(); risiSend(); risiOwners(); risiZgodovino(); }
 
   function nalozi() {
     var a = $('sm-addr').value.trim();
@@ -705,7 +850,7 @@
     if (st.busy) return;
     if (!st.acc) { povezi(); return; }
     if (!jazLastnik()) { stat('The connected wallet is not an owner of this Safe on ' + CH[st.ch].name + '.', true); return; }
-    if (st.d.threshold !== 1) { stat('This Safe needs more than one signature.', true); return; }
+    if (st.d.threshold !== 1) { zacniPodpis(to, value, data, opis, op); return; }   // 2.0.0: collect signatures
     st.busy = true;
     var c = CH[st.ch], ex = execData(to, value, data, st.acc, op);
     log(opis + ': simulating\u2026');
@@ -942,7 +1087,7 @@
   function risiSafeTokTab(box, s1, list) {
     if (!list.length) { s1.textContent = 'No SAFE allocation for this Safe.'; return; }
     s1.textContent = '';
-    var ok = jazLastnik() && st.d.threshold === 1;
+    var ok = jazLastnik();
     var H = ['Allocation', 'Total', 'Claimed', 'Claimable now', 'Status', 'Actions'];
     var tw = el('div', 'sm-tw'), t = el('table', 'sm-t'), th = el('tr');
     H.forEach(function (x) { th.appendChild(el('th', null, x)); });
@@ -984,7 +1129,7 @@
   var SENTINEL = '0x0000000000000000000000000000000000000001';
   function risiOwners() {
     var d = st.d, c = CH[st.ch], box = $('sm-owners'); box.hidden = false; box.textContent = '';
-    var ok = jazLastnik() && d.threshold === 1;
+    var ok = jazLastnik();
     box.appendChild(el('div', 'sm-lbl', 'Owners and signatures \u2014 ' + c.name));
     var row = el('div', 'sm-row');
     var akc = el('select', 'sm-in');
@@ -999,7 +1144,7 @@
     box.appendChild(row);
     var pred = el('div', 'sm-stat'); box.appendChild(pred);
     var potrdi = el('label', 'sm-stat'); var chk = el('input'); chk.type = 'checkbox'; potrdi.appendChild(chk);
-    potrdi.appendChild(document.createTextNode(' I understand: with more than 1 signature needed, this page will only show this Safe; signing then needs Safe{Wallet} and the other owners.'));
+    potrdi.appendChild(document.createTextNode(' I understand: with more than 1 signature needed, every later action needs that many owners to sign (this page passes a signing request between them).'));
     potrdi.hidden = true; box.appendChild(potrdi);
     var opozorilo = el('div', 'sm-warn'); opozorilo.hidden = true; box.appendChild(opozorilo);
     var go = gumb('Review and send', 'sm-btn-p', poslji, true);
@@ -1120,7 +1265,7 @@
     pl.appendChild(prag); r2.appendChild(pl); box.appendChild(r2);
     var pred = el('div', 'sm-stat'); box.appendChild(pred);
     var potrdi = el('label', 'sm-stat'); var chk = el('input'); chk.type = 'checkbox'; chk.addEventListener('change', prikazi); potrdi.appendChild(chk);
-    potrdi.appendChild(document.createTextNode(' I understand: with more than 1 signature needed, this page will only show the new Safe; signing then needs Safe{Wallet} (Ethereum) and the other owners.'));
+    potrdi.appendChild(document.createTextNode(' I understand: with more than 1 signature needed, every action of the new Safe needs that many owners to sign (this page passes a signing request between them).'));
     box.appendChild(potrdi);
     var opoz = el('div', 'sm-warn'); opoz.hidden = true; box.appendChild(opoz);
     var go = gumb('Review and create', 'sm-btn-p', function () { ustvari(null); }, true);
@@ -1255,6 +1400,7 @@
     $('sm-connect').addEventListener('click', povezi);
     risiCreate();
     risiRpc();
+    risiPend();
     $('sm-fgo').addEventListener('click', najdi);
     $('sm-fown').addEventListener('keydown', function (e) { if (e.key === 'Enter') najdi(); });
     $('sm-fme').addEventListener('click', function () { if (st.acc) { $('sm-fown').value = st.acc; najdi(); } else { fstat('Connect your wallet first (top right), or paste the owner address.', true); } });
@@ -1263,6 +1409,7 @@
       eth().on('accountsChanged', function (a) { st.acc = a && a[0] || null; osveziAcc(); if (st.d) risi(); });
       eth().on('chainChanged', function (c) { st.walletCh = String(c).toLowerCase(); osveziAcc(); if (st.d) risi(); });
     }
+    if (/^#sign=/.test(location.hash || '')) { odpriZahtevo('SMTX1.' + location.hash.slice(6)); return; }
     var h = (location.hash || '').slice(1).split('&');
     if (jeNaslov(h[0])) {
       $('sm-addr').value = h[0];
