@@ -360,4 +360,9 @@ Change log of the additions
 2026-12-20  Safe Manager 2.0.9: the nonce choice for the next signing request is shown in its own box; Activity also
             names the Safe for "Signed the request".
 
+2026-12-20  Safe Manager 2.0.10: after a free-form automated test: amounts in descriptions are exact (no "Send 0" for
+            tiny amounts); more decimals than the asset has are refused; Send to the Safe itself and a burn address
+            as owner are refused; "n of T - enough to execute"; Activity describes what was signed; requests opened
+            or signed in this tab stay listed (memory only), so signing another one does not hide the previous one.
+
 Contact: info@stakescreener.com
