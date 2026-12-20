@@ -330,4 +330,7 @@ Change log of the additions
             cannot be shown in full is not signed or executed; each owner counts once; an RPC failure no longer
             drops signatures; actions stay on the chain they started on; no stale Safe data while loading.
 
+2026-12-20  Safe Manager 2.0.3: the Copy buttons confirm on the button itself ("Copied", or "Press Ctrl+C to
+            copy" when the browser does not allow copying).
+
 Contact: info@stakescreener.com

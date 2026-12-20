@@ -75,6 +75,8 @@
  * a DELEGATECALL to anything but MultiSendCallOnly needs a confirmation; a batch that cannot be shown in full is not
  * signed or executed; each owner counts once; an RPC failure no longer drops signatures; actions stay on the chain they
  * started on; no stale Safe data while a new one loads; stricter checks of the request.
+ *
+ * 2.0.3 (20 Dec 2026): the Copy buttons confirm on the button itself ("Copied \u2713", or "Press Ctrl+C to copy").
  */
 (function () {
   'use strict';
@@ -280,6 +282,16 @@
     box.appendChild(msg);
   }
 
+  function kopiraj(b, txt) {   // 2.0.3: copy with a visible confirmation on the button
+    if (!b._izv) b._izv = b.textContent;
+    function pokazi(t) { b.textContent = t; clearTimeout(b._t); b._t = setTimeout(function () { b.textContent = b._izv; }, 2000); }
+    function rocno() {
+      var t = el('textarea'); t.value = txt; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(t); t.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} document.body.removeChild(t);
+      pokazi(ok ? 'Copied \u2713' : 'Press Ctrl+C to copy');
+    }
+    try { navigator.clipboard.writeText(txt).then(function () { pokazi('Copied \u2713'); }, rocno); } catch (e) { rocno(); }
+  }
   function gumb(txt, cls, fn, dis) { var b = el('button', 'sm-btn sm-btn-s' + (cls ? ' ' + cls : ''), txt); b.type = 'button'; b.disabled = !!dis; b.addEventListener('click', fn); return b; }
 
   function risiStake() {
@@ -409,10 +421,7 @@
     box.appendChild(el('div', 'sm-lbl', 'Deposit to the Safe \u2014 ' + c.name));
     var r1 = el('div', 'sm-row');
     var ai = el('input', 'sm-in'); ai.readOnly = true; ai.value = a; ai.spellcheck = false;
-    var cp = gumb('Copy', null, function () {
-      function ok() { cp.textContent = 'Copied'; setTimeout(function () { cp.textContent = 'Copy'; }, 1500); }
-      try { navigator.clipboard.writeText(a).then(ok, function () { ai.select(); document.execCommand('copy'); ok(); }); } catch (e) { ai.select(); }
-    });
+    var cp = gumb('Copy', null, function () { kopiraj(cp, a); });
     r1.appendChild(ai); r1.appendChild(cp); box.appendChild(r1);
     box.appendChild(el('div', 'sm-stat', 'Send ' + c.sym + ', HEX or tokens to this address on ' + c.name + ' only. The same address on another chain may be a different Safe, or no Safe at all.'));
     var r2 = el('div', 'sm-row'); r2.style.marginTop = '10px';
@@ -616,8 +625,8 @@
         izhod.appendChild(el('div', 'sm-k', 'Pass this on to the other owners (it contains no secret):'));
         var tx = el('textarea', 'sm-in sm-code'); tx.readOnly = true; tx.value = povezava(koda); izhod.appendChild(tx);
         var r3 = el('div', 'sm-acts'); r3.style.marginTop = '6px';
-        r3.appendChild(gumb('Copy link', null, function () { try { navigator.clipboard.writeText(povezava(koda)); } catch (e) { tx.select(); } }));
-        r3.appendChild(gumb('Copy request text', null, function () { try { navigator.clipboard.writeText(koda); } catch (e) {} }));
+        var cl = gumb('Copy link', null, function () { kopiraj(cl, povezava(koda)); }), ct = gumb('Copy request text', null, function () { kopiraj(ct, koda); });
+        r3.appendChild(cl); r3.appendChild(ct);
         r3.appendChild(gumb('Close', null, function () { st.pend = null; risiPend(); }));
         izhod.appendChild(r3);
         izhod.appendChild(el('div', 'sm-stat', 'The link carries the request after "#", which a browser never sends to a server. Whoever opens it sees what the transaction does, decoded from its data. A signature only approves exactly this transaction with this nonce.'));
