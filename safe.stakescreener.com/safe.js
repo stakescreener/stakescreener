@@ -84,6 +84,10 @@
  * Safe's code appears at its address, or the Safe balance goes up.
  * 2.0.6 (20 Dec 2026): a #sign= or #0x… link pasted into a tab where this page is already open now opens (hashchange).
  * The chain chosen at the top is also preselected for a new Safe, and a button waiting for "I understand" says so.
+ * 2.0.7 (20 Dec 2026): after a second round of automated tests: messages also appear at the bottom of the screen; an
+ * invalid Safe address no longer leaves the previous Safe on the page; a damaged request says so plainly; a request
+ * with a used nonce shows only that; another request can be pasted while one is open; owners shown with checksum;
+ * Max rounds to 6 decimals; no red text in Owners before anything is typed.
  */
 (function () {
   'use strict';
@@ -129,7 +133,14 @@
   }
   function jeNaslov(a) { return /^0x[0-9a-fA-F]{40}$/.test(a || ''); }
   function enako(a, b) { return a && b && a.toLowerCase() === b.toLowerCase(); }
-  function stat(t, err) { var s = $('sm-stat'); s.textContent = t || ''; s.className = 'sm-stat' + (err ? ' err' : ''); }
+  function stat(t, err) { var s = $('sm-stat'); s.textContent = t || ''; s.className = 'sm-stat' + (err ? ' err' : ''); if (err && t) obvesti(t, 'err'); }
+  // 2.0.7: messages also appear at the bottom of the screen, so they are seen next to the button that was pressed
+  function obvesti(t, cls) {
+    var b = $('sm-toast');
+    if (!b) { b = el('div'); b.id = 'sm-toast'; b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite'); b.addEventListener('click', function () { b.className = ''; }); document.body.appendChild(b); }
+    b.textContent = t; b.className = 'on' + (cls ? ' ' + cls : ''); clearTimeout(b._t);
+    b._t = setTimeout(function () { b.className = ''; }, cls === 'err' ? 9000 : 6000);
+  }
   // 1.6.3: no receipt after the wait is not a failure - the transaction may still be pending or was replaced
   var NEPOTRJENO = ': not confirmed after 6 minutes \u2014 it may still be pending, or was replaced in your wallet (sped up or cancelled). Press Load to check.';
   function log(t, cls, link) {
@@ -137,6 +148,7 @@
     var li = el('div', 'sm-li' + (cls ? ' ' + cls : ''), new Date().toLocaleTimeString() + '  ' + t);
     if (link) { li.appendChild(document.createTextNode(' ')); var a = el('a', null, 'view \u2197'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; li.appendChild(a); }
     $('sm-logi').insertBefore(li, $('sm-logi').firstChild);
+    obvesti(t, cls);
   }
 
   function rpc(ch, klici) {
@@ -277,7 +289,7 @@
     kv('Signatures needed', d.threshold + ' of ' + d.owners.length);
     box.appendChild(g);
     var o = el('div', 'sm-own'); o.appendChild(el('div', 'sm-k', 'Owners'));
-    d.owners.forEach(function (x) { o.appendChild(el('div', enako(x, st.acc) ? 'sm-me' : null, x + (enako(x, st.acc) ? '  \u2190 connected' : ''))); });
+    d.owners.forEach(function (x) { o.appendChild(el('div', enako(x, st.acc) ? 'sm-me' : null, checksum(x) + (enako(x, st.acc) ? '  \u2190 connected' : ''))); });
     box.appendChild(o);
     var msg;
     if (d.threshold !== 1 && jazLastnik()) msg = el('div', 'sm-ok', 'This Safe needs ' + d.threshold + ' of ' + d.owners.length + ' signatures. Each action you start here is signed by you (no gas) and becomes a signing request for the other owners; the last one executes it.');
@@ -443,7 +455,7 @@
       // gas reserve from the base fee (eth_gasPrice on the testnet RPC reports a bogus priority fee)
       rpc(st.ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getBlockByNumber', params: ['latest', false] }]).then(function (r) {
         var bl = res(r[0]) || {}, gp = BigInt(bl.baseFeePerGas || '0x0') * 2n + 2000000000n, v = o.bal - gp * 200000n;   // leave gas for this and a few more transactions
-        amt.value = v > 0n ? (Number(v) / 1e18).toString() : '0';
+        amt.value = v > 0n ? (Number(v / 1000000000000n) / 1e6).toString() : '0';   // 2.0.7: at most 6 decimals, rounded down
       });
     }, !st.acc);
     var go = gumb('Deposit', 'sm-btn-p', polog, !st.acc);
@@ -496,7 +508,7 @@
   function zapakiraj(p) { return 'SMTX1.' + b64u(JSON.stringify({ ch: p.ch, safe: p.safe, to: p.to, value: String(p.value), data: p.data, op: p.op, nonce: p.nonce, sigs: p.sigs })); }
   function odpakiraj(t) {
     t = String(t || '').trim(); var i = t.indexOf('SMTX1.'); if (i < 0) throw new Error('this is not a Safe Manager signing request');
-    var o = JSON.parse(odB64u(t.slice(i + 6).replace(/[^A-Za-z0-9\-_]/g, '')));
+    var o; try { o = JSON.parse(odB64u(t.slice(i + 6).replace(/[^A-Za-z0-9\-_]/g, ''))); } catch (e) { throw new Error('the signing request is damaged or incomplete \u2014 copy it again from the other owner'); }
     if (!o || typeof o !== 'object' || !Object.prototype.hasOwnProperty.call(CH, o.ch) || !jeNaslov(o.safe) || !jeNaslov(o.to) || typeof o.data !== 'string' || o.data.length > 400002 || !/^0x([0-9a-fA-F]{2})*$/.test(o.data) || !(o.op === 0 || o.op === 1) || !/^\d{1,78}$/.test(String(o.value)) || !Number.isSafeInteger(o.nonce) || o.nonce < 0) throw new Error('the signing request is damaged');
     o.value = BigInt(o.value); o.sigs = (Array.isArray(o.sigs) ? o.sigs.slice(0, 50) : []).filter(function (x) { return x && jeNaslov(x.o) && /^0x[0-9a-fA-F]{130}$/.test(x.s); });
     return o;
@@ -599,6 +611,10 @@
     var lst = el('div'); box.appendChild(lst);
     var act = el('div', 'sm-acts'); act.style.marginTop = '8px'; box.appendChild(act);
     var izhod = el('div'); box.appendChild(izhod);
+    function drugaZahteva() {   // 2.0.7: another request can be pasted while one is open
+      var r4 = el('div', 'sm-row'); r4.style.marginTop = '8px'; var ta2 = el('input', 'sm-in'); ta2.placeholder = 'Paste another signing request (SMTX1.\u2026)'; ta2.spellcheck = false;
+      r4.appendChild(ta2); r4.appendChild(gumb('Open', null, function () { odpriZahtevo(ta2.value); })); izhod.appendChild(r4);
+    }
     rpc(p.ch, [hashKlic(0, p)]).then(function (r) {
       var hash = res(r[0]); if (!hash) throw new Error('could not compute the transaction hash');
       return (p.sigs.length ? rpc(p.ch, p.sigs.map(function (x, i) { return ecKlic(i, hash, x.s); })) : Promise.resolve([])).then(function (r2) {
@@ -614,8 +630,13 @@
         var nn = Number(p.nonce), cn = d.nonce;
         stv.textContent = 'Nonce ' + nn + (nn === cn ? ' (next to execute)' : nn < cn ? ' \u2014 ALREADY USED: this request was executed or replaced and can no longer be executed' : ' \u2014 waits until nonce ' + cn + ' is executed first') + ' \u00b7 hash ' + hash.slice(0, 10) + '\u2026' + hash.slice(-6);
         stv.className = 'sm-stat' + (nn !== cn ? ' err' : '');
+        if (nn < cn) {   // 2.0.7: a used nonce can never be executed - show only that, and Close
+          var rz = el('div', 'sm-acts'); rz.style.marginTop = '8px'; rz.appendChild(gumb('Close', null, function () { st.pend = null; risiPend(); })); izhod.appendChild(rz);
+          izhod.appendChild(el('div', 'sm-stat', 'Nothing to sign or execute here. Check the History card below to see what was executed with nonce ' + nn + '.'));
+          drugaZahteva(); return;
+        }
         lst.appendChild(el('div', 'sm-k', 'Signatures: ' + n + ' of ' + T + ' needed'));
-        d.owners.forEach(function (o) { var s = veljavni.some(function (x) { return enako(x.o, o); }); lst.appendChild(el('div', s ? 'sm-chk ok' : 'sm-chk', (s ? '\u2713 ' : '\u2014 ') + o + (enako(o, st.acc) ? '  \u2190 connected' : ''))); });
+        d.owners.forEach(function (o) { var s = veljavni.some(function (x) { return enako(x.o, o); }); lst.appendChild(el('div', s ? 'sm-chk ok' : 'sm-chk', (s ? '\u2713 ' : '\u2014 ') + checksum(o) + (enako(o, st.acc) ? '  \u2190 connected' : ''))); });
         var zadnji = jaz && !podpisal && n < T && n + 1 >= T, gumbi = [];
         if (jaz && !podpisal && n + 1 < T) gumbi.push([act.appendChild(gumb('Sign', 'sm-btn-p', function () {
           if (st.busy || !dovoli()) return; st.busy = true;
@@ -638,7 +659,8 @@
         r3.appendChild(cl); r3.appendChild(ct);
         r3.appendChild(gumb('Close', null, function () { st.pend = null; risiPend(); }));
         izhod.appendChild(r3);
-        izhod.appendChild(el('div', 'sm-stat', 'The link carries the request after "#", which a browser never sends to a server. Whoever opens it sees what the transaction does, decoded from its data. A signature only approves exactly this transaction with this nonce.'));
+        izhod.appendChild(el('div', 'sm-stat', 'The link carries the request after "#", which a browser never sends to a server. Whoever opens it sees what the transaction does, decoded from its data. A signature only approves exactly this transaction with this nonce. Only one request per nonce can be executed: once another request with nonce ' + nn + ' is executed, this one becomes invalid.'));
+        drugaZahteva();
       });
     }).catch(function (e) { stv.textContent = 'Could not check the request: ' + (e.message || e); stv.className = 'sm-stat err'; });
   }
@@ -882,7 +904,11 @@
 
   function nalozi() {
     var a = $('sm-addr').value.trim();
-    if (!jeNaslov(a)) { stat('Enter a Safe address (0x\u2026, 40 hex characters).', true); return; }
+    if (!jeNaslov(a)) {
+      ['sm-info', 'sm-sec', 'sm-hist', 'sm-deposit', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });   // 2.0.7
+      st.d = null; st.zap = (st.zap || 0) + 1; if (st.pend) risiPend();
+      stat('Enter a Safe address (0x\u2026, 40 hex characters).', true); return;
+    }
     st.safe = a; try { history.replaceState(null, '', '#' + a + (st.ch === 'pls' ? '' : '&' + st.ch)); } catch (e) {}
     stat('Reading the Safe on ' + CH[st.ch].name + '\u2026');
     ['sm-info', 'sm-sec', 'sm-hist', 'sm-deposit', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });
@@ -1280,7 +1306,7 @@
     function prikazi() {
       var p = plan(); pred.textContent = ''; opozorilo.hidden = true;
       potrdi.hidden = !(p.data && p.T > 1); if (potrdi.hidden) chk.checked = false;
-      if (p.e) { pred.textContent = p.e; pred.className = 'sm-stat err'; go.disabled = true; return; }
+      if (p.e) { pred.textContent = p.e; pred.className = 'sm-stat' + ((p.a === 'add' || p.a === 'swap') && !nov.value.trim() ? '' : ' err'); go.disabled = true; return; }   // 2.0.7: no red text before typing
       pred.className = 'sm-stat';
       pred.appendChild(el('div', null, 'Before: ' + d.threshold + ' of ' + d.owners.length + ' \u2014 ' + d.owners.map(kratko).join(', ')));
       var po = el('div'); po.appendChild(el('b', null, 'After: ' + p.T + ' of ' + p.ow.length + ' \u2014 ' + p.ow.map(kratko).join(', '))); pred.appendChild(po);

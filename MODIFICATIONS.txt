@@ -345,4 +345,10 @@ Change log of the additions
             the chain chosen at the top is also preselected for a new Safe; a button that waits for
             "I understand" says so. Found with an automated test user on the PulseChain testnet.
 
+2026-12-20  Safe Manager 2.0.7: after a second round of automated tests on the PulseChain testnet: messages also
+            appear at the bottom of the screen; an invalid Safe address no longer leaves the previous Safe on the
+            page; a damaged signing request says so plainly; a request with a used nonce shows only that; another
+            request can be pasted while one is open; owners shown with checksum; long addresses wrap on phones;
+            Max rounds to 6 decimals; no red text in Owners before anything is typed.
+
 Contact: info@stakescreener.com
