@@ -365,4 +365,9 @@ Change log of the additions
             as owner are refused; "n of T - enough to execute"; Activity describes what was signed; requests opened
             or signed in this tab stay listed (memory only), so signing another one does not hide the previous one.
 
+2026-12-21  Safe Manager 2.0.11: until a chain is chosen, a Safe is loaded or a request is opened, the page follows the
+            wallet's chain; balances in the Safe card show up to 6 decimals; executed requests are marked USED in the
+            request list; the first signature is logged in the same form as later ones; Create clears the previous
+            result when owners or threshold change.
+
 Contact: info@stakescreener.com

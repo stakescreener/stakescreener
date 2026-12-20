@@ -98,6 +98,9 @@
  * amounts); more decimals than the asset has are refused; Send to the Safe itself and a burn address as owner are refused;
  * "n of T — enough to execute"; Activity describes what was signed; requests opened or signed in this tab stay listed
  * (memory only), so signing another one does not make the previous one disappear; a doubled SMTX1. prefix is tolerated.
+ * 2.0.11 (20 Dec 2026): until a chain is chosen, a Safe is loaded or a request is opened, the page follows the wallet's
+ * chain; balances in the Safe card show up to 6 decimals; executed requests are marked USED in the request list; the first
+ * signature is logged in the same form as later ones; Create clears the previous result when owners or threshold change.
  */
 (function () {
   'use strict';
@@ -293,8 +296,8 @@
     box.appendChild(el('div', 'sm-lbl', 'Safe \u00b7 ' + c.name + ' \u00b7 version ' + d.version + ' \u00b7 nonce ' + d.nonce));
     var g = el('div', 'sm-grid');
     function kv(k, v, sub) { var x = el('div'); x.appendChild(el('div', 'sm-k', k)); var vv = el('div', 'sm-v', v); if (sub) vv.appendChild(el('small', null, ' ' + sub)); x.appendChild(vv); g.appendChild(x); }
-    kv(c.sym, fmt(d.native, 18));
-    d.tokList.forEach(function (t, i) { kv(t.k, fmt(d.tok[i], t.dec)); });
+    kv(c.sym, fmt(d.native, 18, 6));   // 2.0.11: 6 decimals (0.499997 was shown as 0.5)
+    d.tokList.forEach(function (t, i) { kv(t.k, fmt(d.tok[i], t.dec, Math.min(6, t.dec))); });
     kv('HEX stakes', String(d.nSt));
     kv('Signatures needed', d.threshold + ' of ' + d.owners.length);
     box.appendChild(g);
@@ -574,7 +577,7 @@
     var pre = op ? Promise.resolve() : rpc(p.ch, [klic(0, to, p.data, p.safe)]).then(function (r) { var e = napaka(r[0]); if (e) throw new Error('the action would fail \u2014 nothing was signed (' + e + ')'); });
     pre.then(function () { return verigaZa(p.ch); })
       .then(function () { log(opis + ': sign it in your wallet (no gas, nothing is sent)', 'ok'); return podpisiP(p); })
-      .then(function () { st.pend = p; hraniZahtevo(p); if (st.nonceIzbira) st.nonceIzbira[p.ch + ':' + p.safe] = p.nonce + 1; if (dOk()) risiInfo(); log(opis + ': signed (nonce ' + p.nonce + ') \u2014 pass the signing request to the other owners', 'ok'); risiPend(); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} })
+      .then(function () { st.pend = p; hraniZahtevo(p); if (st.nonceIzbira) st.nonceIzbira[p.ch + ':' + p.safe] = p.nonce + 1; if (dOk()) risiInfo(); log('Signed: ' + opisi(p.ch, p.to, p.value, p.data, p.op) + ' (nonce ' + p.nonce + ') \u2014 Safe ' + kratko(p.safe) + ' \u2014 pass the signing request to the other owners', 'ok'); /* 2.0.11: same form as later signatures */ risiPend(); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} })
       .catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
       .then(function () { st.busy = false; });
   }
@@ -595,7 +598,7 @@
   }
   function odpriZahtevo(t) {
     var p; try { p = odpakiraj(t); } catch (e) { stat(e.message || String(e), true); return; }
-    st.pend = p; hraniZahtevo(p); st.ch = p.ch;
+    st.pend = p; hraniZahtevo(p); st.ch = p.ch; st.verRocno = true;
     [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === p.ch); });
     $('sm-addr').value = checksum(p.safe); nalozi();
   }
@@ -605,7 +608,7 @@
   }
   // 2.0.10: requests opened or signed in this tab stay listed (memory only, nothing is stored in the browser), so signing
   // another request - for example a second owner in the same wallet - does not make the previous one disappear
-  st.zahteve = [];
+  st.zahteve = []; st.znani = {};   // 2.0.11: last known Safe nonce per chain|Safe, to mark executed requests
   function kljucZ(x) { return [x.ch, x.safe, x.nonce, x.to, String(x.value), x.data, x.op].join('|').toLowerCase(); }
   function hraniZahtevo(x) {
     var k = kljucZ(x), z = st.zahteve.filter(function (y) { return kljucZ(y) === k; })[0];
@@ -618,7 +621,10 @@
     var w = el('div'); w.style.marginTop = '12px'; w.appendChild(el('div', 'sm-k', 'Other requests in this tab (kept only until you close or reload the page)'));
     ostale.forEach(function (x) {
       var r = el('div', 'sm-row'); r.style.marginTop = '6px'; r.style.alignItems = 'center';
-      r.appendChild(el('span', 'sm-stat', CH[x.ch].name + ' \u00b7 Safe ' + kratko(x.safe) + ' \u00b7 nonce ' + x.nonce + ' \u00b7 ' + opisi(x.ch, x.to, x.value, x.data, x.op) + ' \u00b7 ' + x.sigs.length + (x.sigs.length === 1 ? ' signature' : ' signatures')));
+      var cn = st.znani[(x.ch + '|' + x.safe).toLowerCase()];
+      if (st.d && st.ch === x.ch && enako(st.safe, x.safe)) cn = Math.max(cn == null ? 0 : cn, st.d.nonce);
+      var used = cn != null && Number(x.nonce) < cn;
+      r.appendChild(el('span', 'sm-stat', (used ? 'USED \u2014 ' : '') + CH[x.ch].name + ' \u00b7 Safe ' + kratko(x.safe) + ' \u00b7 nonce ' + x.nonce + ' \u00b7 ' + opisi(x.ch, x.to, x.value, x.data, x.op) + ' \u00b7 ' + x.sigs.length + (x.sigs.length === 1 ? ' signature' : ' signatures')));
       r.appendChild(gumb('Open', null, function () { odpriZahtevo(zapakiraj(x)); })); w.appendChild(r);
     });
     box.appendChild(w);
@@ -682,7 +688,7 @@
         var dvojniki = {}; p.sigs = p.sigs.filter(function (x) { var k = x.o.toLowerCase(); if (dvojniki[k]) return false; dvojniki[k] = 1; return true; });
         p.ok = veljavni;
         var T = d.threshold, n = veljavni.length, jaz = jazLastnik(), podpisal = jaz && veljavni.some(function (x) { return enako(x.o, st.acc); });
-        var nn = Number(p.nonce), cn = d.nonce;
+        var nn = Number(p.nonce), cn = d.nonce; st.znani[(p.ch + '|' + p.safe).toLowerCase()] = cn;
         stv.textContent = 'Nonce ' + nn + (nn === cn ? ' (next to execute)' : nn < cn ? ' \u2014 ALREADY USED: this request was executed or replaced and can no longer be executed' : ' \u2014 waits until nonce ' + cn + ' is executed first') + ' \u00b7 hash ' + hash.slice(0, 10) + '\u2026' + hash.slice(-6);
         stv.className = 'sm-stat' + (nn !== cn ? ' err' : '');
         if (nn < cn) {   // 2.0.7: a used nonce can never be executed - show only that, and Close
@@ -987,7 +993,7 @@
     eth().request({ method: 'eth_requestAccounts' }).then(function (acc) {
       st.acc = acc && acc[0] || null;
       return eth().request({ method: 'eth_chainId' });
-    }).then(function (cid) { st.walletCh = String(cid).toLowerCase(); osveziAcc(); if (dOk()) risi(); })
+    }).then(function (cid) { st.walletCh = String(cid).toLowerCase(); poDenarnici(); osveziAcc(); if (dOk()) risi(); })
       .catch(function (e) { stat('Wallet: ' + (e && e.message || e), true); });
   }
   function osveziAcc() {
@@ -998,6 +1004,15 @@
     if (st.osveziCreate) st.osveziCreate();
   }
   function zamenjajVerigo() { return verigaZa(st.ch); }
+  // 2.0.11: until a chain is chosen at the top, a Safe is loaded or a request is opened, the page follows the wallet's chain
+  // (before, Create and Load stayed on PulseChain while the wallet was on the testnet)
+  function poDenarnici() {
+    if (st.verRocno || st.d || st.pend) return;
+    var k = Object.keys(CH).filter(function (x) { return CH[x].hex === st.walletCh; })[0];
+    if (!k || k === st.ch) return;
+    st.ch = k; [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === k); });
+    if (st.izberiCreateCh) st.izberiCreateCh(k);
+  }
 
   function izvedi(to, value, data, opis, op) {
     if (st.busy) return;
@@ -1508,6 +1523,8 @@
     function prikazi() {
       if (st.acc && cr.rows.length && !cr.rows.some(function (i) { return i.value.trim(); })) cr.rows[0].value = st.acc;
       var p = plan(); pred.textContent = ''; opoz.hidden = true;
+      // 2.0.11: the result of the previous creation is removed once owners or the threshold no longer match it
+      if (cr.last && !st.busy && rez.querySelector('.sm-ok') && (p.T !== cr.last.T || p.ow.length !== cr.last.ow.length || p.ow.some(function (o, i) { return !enako(o, cr.last.ow[i]); }))) rez.textContent = '';
       potrdi.hidden = !(!p.e && p.T > 1); if (potrdi.hidden) chk.checked = false;
       if (p.e && !st.acc && cr.rows.length === 1 && !cr.rows[0].value.trim()) { pred.textContent = 'Connect your wallet (top right): it becomes the first owner and pays the gas. You can add more owners.'; pred.className = 'sm-stat'; go.disabled = true; return; }
       if (p.e) { pred.textContent = p.e; pred.className = 'sm-stat err'; go.disabled = true; return; }
@@ -1623,7 +1640,7 @@
   function zacni() {
     [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (b) {
       b.addEventListener('click', function () {
-        st.ch = b.getAttribute('data-ch');
+        st.ch = b.getAttribute('data-ch'); st.verRocno = true;
         [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x === b); });
         if (st.izberiCreateCh) st.izberiCreateCh(st.ch);
         if (jeNaslov($('sm-addr').value.trim())) nalozi();
@@ -1641,7 +1658,7 @@
     if (KOT_DATOTEKA) stat(NAVODILO_DAT, true);
     if (eth() && eth().on) {
       eth().on('accountsChanged', function (a) { st.acc = a && a[0] || null; osveziAcc(); if (dOk()) risi(); });
-      eth().on('chainChanged', function (c) { st.walletCh = String(c).toLowerCase(); osveziAcc(); if (dOk()) risi(); });
+      eth().on('chainChanged', function (c) { st.walletCh = String(c).toLowerCase(); poDenarnici(); osveziAcc(); if (dOk()) risi(); });
     }
     beriHash();
     // 2.0.6: a link pasted into a tab where this page is already open only changes the part after "#" (no reload)
@@ -1651,7 +1668,7 @@
     if (/^#sign=/.test(location.hash || '')) { odpriZahtevo('SMTX1.' + location.hash.slice(6)); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} return; }
     var h = (location.hash || '').slice(1).split('&');
     if (jeNaslov(h[0])) {
-      $('sm-addr').value = h[0];
+      $('sm-addr').value = h[0]; st.verRocno = true;
       var hc = h.indexOf('eth') > 0 ? 'eth' : h.indexOf('tpls') > 0 ? 'tpls' : 'pls'; st.ch = hc; [].slice.call(document.querySelectorAll('.sm-ch[data-ch]')).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-ch') === hc); });
       if (st.izberiCreateCh) st.izberiCreateCh(hc);
       nalozi();
