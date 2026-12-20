@@ -101,6 +101,9 @@
  * 2.0.11 (20 Dec 2026): until a chain is chosen, a Safe is loaded or a request is opened, the page follows the wallet's
  * chain; balances in the Safe card show up to 6 decimals; executed requests are marked USED in the request list; the first
  * signature is logged in the same form as later ones; Create clears the previous result when owners or threshold change.
+ * 2.1.0 (21 Dec 2026): Find by owner names the sources it is still waiting for and gives up on each after 15 s; executed
+ * requests in the list no longer show a signature count; "Create the same Safe on …" names mainnet and its real coin; the
+ * Send form keeps what was typed when the card is redrawn; on phones the address fields use the full width.
  */
 (function () {
   'use strict';
@@ -435,7 +438,12 @@
     opts.forEach(function (o, i) { var op = el('option', null, o.k + ' \u2014 ' + fmt(o.bal, o.dec)); op.value = i; sel.appendChild(op); });
     var to = el('input', 'sm-in'); to.placeholder = 'Recipient 0x\u2026'; to.spellcheck = false; if (st.acc) to.value = st.acc;
     var amt = el('input', 'sm-in sm-sm'); amt.placeholder = 'Amount'; amt.inputMode = 'decimal';
-    var max = gumb('Max', null, function () { var o = opts[sel.value]; amt.value = tocnoGolo(o.bal, o.dec); });   // 2.0.10: exact balance
+    // 2.1.0: what was typed stays when the card is redrawn (account switch, refresh); an untouched recipient follows the wallet
+    st.sendVnos = st.sendVnos || {}; var kv0 = (st.ch + '|' + st.safe).toLowerCase(), sv = st.sendVnos[kv0];
+    if (sv) { if (sv.sel != null && opts[sv.sel]) sel.value = String(sv.sel); if (sv.to != null) to.value = sv.to; amt.value = sv.amt || ''; }
+    function shrani(ime) { return function () { var x = st.sendVnos[kv0] = st.sendVnos[kv0] || {}; if (ime === 'to') x.to = to.value; else if (ime === 'amt') x.amt = amt.value; else x.sel = sel.value; }; }
+    to.addEventListener('input', shrani('to')); amt.addEventListener('input', shrani('amt')); sel.addEventListener('change', shrani('sel'));
+    var max = gumb('Max', null, function () { var o = opts[sel.value]; amt.value = tocnoGolo(o.bal, o.dec); shrani('amt')(); });   // 2.0.10: exact balance
     var send = gumb('Send', 'sm-btn-p', function () {
       var o = opts[sel.value];
       if (!jeNaslov(to.value.trim())) { stat('Recipient is not a valid address.', true); return; }
@@ -624,7 +632,7 @@
       var cn = st.znani[(x.ch + '|' + x.safe).toLowerCase()];
       if (st.d && st.ch === x.ch && enako(st.safe, x.safe)) cn = Math.max(cn == null ? 0 : cn, st.d.nonce);
       var used = cn != null && Number(x.nonce) < cn;
-      r.appendChild(el('span', 'sm-stat', (used ? 'USED \u2014 ' : '') + CH[x.ch].name + ' \u00b7 Safe ' + kratko(x.safe) + ' \u00b7 nonce ' + x.nonce + ' \u00b7 ' + opisi(x.ch, x.to, x.value, x.data, x.op) + ' \u00b7 ' + x.sigs.length + (x.sigs.length === 1 ? ' signature' : ' signatures')));
+      r.appendChild(el('span', 'sm-stat', (used ? 'USED \u2014 ' : '') + CH[x.ch].name + ' \u00b7 Safe ' + kratko(x.safe) + ' \u00b7 nonce ' + x.nonce + ' \u00b7 ' + opisi(x.ch, x.to, x.value, x.data, x.op) + (used ? ' \u00b7 executed or replaced' : ' \u00b7 ' + x.sigs.length + (x.sigs.length === 1 ? ' signature' : ' signatures'))));
       r.appendChild(gumb('Open', null, function () { odpriZahtevo(zapakiraj(x)); })); w.appendChild(r);
     });
     box.appendChild(w);
@@ -1128,15 +1136,15 @@
   // Safe Transaction Service lists Safes by owner. Every candidate is then checked on both chains with
   // getOwners/getThreshold over RPC, so a list is only shown if the chain itself confirms the owner.
   var ISCI = { pls: ['https://scan.pulsefusion.io/api', 'https://api.scan.pulsechain.com/api'], eth: 'https://api.safe.global/tx-service/eth/api/v1/owners/' };
-  function jsonGet(u) {
-    var ac = new AbortController(), t = setTimeout(function () { ac.abort(); }, 30000);
+  function jsonGet(u, ms) {   // 2.1.0: optional timeout (Find by owner uses 15 s per source)
+    var ac = new AbortController(), t = setTimeout(function () { ac.abort(); }, ms || 30000);
     return fetch(u, { signal: ac.signal, cache: 'no-store' }).then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
   function kandPls(owner) {
     var i = 0;
     function poskus() {
       if (i >= ISCI.pls.length) return Promise.reject(new Error('explorer not reachable'));
-      return jsonGet(ISCI.pls[i++] + '?module=account&action=txlist&sort=asc&address=' + owner).then(function (j) {
+      return jsonGet(ISCI.pls[i++] + '?module=account&action=txlist&sort=asc&address=' + owner, 15000).then(function (j) {
         if (!j || !Array.isArray(j.result)) throw new Error('bad answer');
         var set = {}, tov = [];
         j.result.forEach(function (t) { if (t && t.to && enako(t.from, owner)) { set[t.to.toLowerCase()] = 1; if (enako(t.to, SF.factory) && t.hash) tov.push(t.hash); } });
@@ -1171,7 +1179,7 @@
     });
   }
   function kandEth(owner) {
-    return jsonGet(ISCI.eth + checksum(owner) + '/safes/').then(function (j) { return (j && j.safes || []).map(function (a) { return String(a).toLowerCase(); }); });
+    return jsonGet(ISCI.eth + checksum(owner) + '/safes/', 15000).then(function (j) { return (j && j.safes || []).map(function (a) { return String(a).toLowerCase(); }); });
   }
   function preveriKand(ch, owner, list) {
     var out = [], kos = [];
@@ -1204,9 +1212,13 @@
     if (st.isce) return;
     st.isce = true; box.textContent = ''; fstat('Searching PulseChain, Ethereum and the PulseChain testnet\u2026');
     var opombe = [];
-    var pP = kandPls(owner).catch(function (e) { opombe.push('PulseChain explorer: ' + e.message); return []; });
-    var pE = kandEth(owner).catch(function (e) { opombe.push('Safe API (Ethereum): ' + e.message); return []; });
-    var pT = kandTpls().catch(function (e) { opombe.push('PulseChain testnet RPC: ' + e.message); return []; });
+    // 2.1.0: the status names the sources still being asked, so a slow or unreachable one is visible (no silent wait)
+    var caka = ['PulseChain explorer', 'Safe API (Ethereum)', 'PulseChain testnet'];
+    function konec(ime) { return function (x) { caka = caka.filter(function (y) { return y !== ime; }); if (caka.length) fstat('Searching\u2026 still waiting for: ' + caka.join(', ') + ' (each gives up after 15\u201330 s).'); return x; }; }
+    function sporoci(e) { return e && e.name === 'AbortError' ? 'no answer in time' : (e && e.message || String(e)); }
+    var pP = kandPls(owner).catch(function (e) { opombe.push('PulseChain explorer: ' + sporoci(e)); return []; }).then(konec('PulseChain explorer'));
+    var pE = kandEth(owner).catch(function (e) { opombe.push('Safe API (Ethereum): ' + sporoci(e)); return []; }).then(konec('Safe API (Ethereum)'));
+    var pT = kandTpls().catch(function (e) { opombe.push('PulseChain testnet RPC: ' + sporoci(e)); return []; }).then(konec('PulseChain testnet'));
     Promise.all([pP, pE, pT]).then(function (r) {
       var vsi = {}; r[0].concat(r[1]).forEach(function (a) { if (jeNaslov(a)) vsi[a] = 1; });
       var list = Object.keys(vsi);
@@ -1577,7 +1589,7 @@
             rez.appendChild(el('div', 'sm-ok', 'New Safe created on ' + c.name + ': ' + a));
             var ra = el('div', 'sm-acts'); ra.style.marginTop = '8px';
             ra.appendChild(gumb('Open', 'sm-btn-p', function () { odpri(a, ch); }));
-            Object.keys(CH).forEach(function (k) { if (k !== ch) ra.appendChild(gumb('Create the same Safe on ' + CH[k].name, null, function () { ustvari({ ow: p.ow, T: p.T, salt: salt, ch: k }); })); });
+            Object.keys(CH).forEach(function (k) { if (k !== ch) ra.appendChild(gumb('Create the same Safe on ' + CH[k].name + (k === 'tpls' ? '' : ' (mainnet, real ' + CH[k].sym + ')'), null, function () { ustvari({ ow: p.ow, T: p.T, salt: salt, ch: k }); })); });
             rez.appendChild(ra);
           }
         });

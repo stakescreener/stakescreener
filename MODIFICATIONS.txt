@@ -370,4 +370,9 @@ Change log of the additions
             request list; the first signature is logged in the same form as later ones; Create clears the previous
             result when owners or threshold change.
 
+2026-12-21  Safe Manager 2.1.0: Find by owner names the sources it is still waiting for and gives up on each after
+            15 s; executed requests in the list no longer show a signature count; "Create the same Safe on ..."
+            names mainnet and its real coin; the Send form keeps what was typed when the card is redrawn; on phones
+            the address fields use the full width.
+
 Contact: info@stakescreener.com
