@@ -106,6 +106,10 @@
  * Send form keeps what was typed when the card is redrawn; on phones the address fields use the full width.
  * 2.1.1 (21 Dec 2026): after a wallet switch, the addresses the page filled in itself (first owner in Create, Find by
  * owner) follow the new wallet; addresses that were typed are never changed.
+ * 2.1.2 (21 Dec 2026): "How it works" and the longer part of the disclaimer fold open (index.html, safe.css only).
+ * 2.1.3 (21 Dec 2026): the Disclaimer link opens the folded part and scrolls to it, and keeps the Safe address in the
+ * page address; a #disclaimer link from elsewhere opens it too. "Verify this page" compares every file of this page, as
+ * the browser received it, with the public record on GitHub (CSP connect-src: 'self', api.github.com, raw.githubusercontent.com).
  */
 (function () {
   'use strict';
@@ -1682,8 +1686,60 @@
     beriHash();
     // 2.0.6: a link pasted into a tab where this page is already open only changes the part after "#" (no reload)
     window.addEventListener('hashchange', beriHash);
+    if ($('sm-verify')) $('sm-verify').addEventListener('click', preveriStran);
+    [].slice.call(document.querySelectorAll('a[href="#disclaimer"]')).forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); odpriDisc(); }); });
+  }
+  // 2.1.3: "Verify this page" - downloads the public record (sums.json) of the latest commit from GitHub and compares the
+  // SHA-256 of every file of this page, as this browser receives it, with it. Server-side .htaccess cannot be downloaded.
+  // A check that runs on the page can be faked together with the page: the independent record is GitHub itself.
+  var GH_API = 'https://api.github.com/repos/stakescreener/stakescreener/commits/main', GH_RAW = 'https://raw.githubusercontent.com/stakescreener/stakescreener/';
+  function hexBuf(b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+  function preveriStran() {
+    var g = $('sm-verify'), out = $('sm-vres'); if (!g || !out) return;
+    if (location.hostname !== 'safe.stakescreener.com') {
+      out.className = 'sm-stat'; out.textContent = 'This is a local copy. Check it with python3 verify.py --github in the package folder: it compares the files with the record of the exact release commit.'; return;
+    }
+    if (!window.crypto || !crypto.subtle) { out.className = 'sm-stat err'; out.textContent = 'This browser cannot compute SHA-256 here.'; return; }
+    g.disabled = true; out.className = 'sm-stat'; out.textContent = 'Downloading the published record from GitHub\u2026';
+    var sha = null;
+    fetch(GH_API, { cache: 'no-store', headers: { Accept: 'application/vnd.github.sha' } }).then(function (r) { if (!r.ok) throw new Error('API ' + r.status); return r.text(); })
+      .then(function (t) { t = t.trim(); if (!/^[0-9a-f]{40}$/.test(t)) throw new Error('bad commit'); sha = t; return fetch(GH_RAW + t + '/sums.json', { cache: 'no-store' }); })
+      .catch(function () { sha = null; return fetch(GH_RAW + 'main/sums.json', { cache: 'no-store' }); })
+      .then(function (r) { if (!r.ok) throw new Error('GitHub HTTP ' + r.status); return r.json(); })
+      .then(function (z) {
+        var PRE = 'safe.stakescreener.com/', poti = Object.keys(z && z.files || {}).filter(function (k) { return k.indexOf(PRE) === 0 && !/\/\.htaccess$/.test(k); });
+        if (!poti.length) throw new Error('the record lists no files of this page');
+        var ok = [], slabo = [], nap = [], i = 0;
+        function nasl() {
+          if (i >= poti.length) return Promise.resolve();
+          var k = poti[i++], pot = k.slice(PRE.length); out.textContent = 'Checking ' + i + ' of ' + poti.length + ': ' + pot;
+          return fetch('/' + pot + '?verify=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+            .then(function (b) { return crypto.subtle.digest('SHA-256', b); })
+            .then(function (h) { (hexBuf(h) === z.files[k] ? ok : slabo).push(pot); }, function (e) { nap.push(pot + ' (' + (e.message || e) + ')'); })
+            .then(nasl);
+        }
+        return nasl().then(function () {
+          out.textContent = '';
+          var c = z.commit || sha, kdaj = z.generated ? ', ' + z.generated : '';
+          var glava = el('div', slabo.length ? 'sm-warn' : nap.length ? 'sm-warn' : 'sm-ok',
+            slabo.length ? '\u2717 ' + slabo.length + ' file(s) do NOT match the published source: ' + slabo.join(', ') + '. Do not sign anything on this page; use the release package instead.' :
+            nap.length ? '\u2713 ' + ok.length + ' of ' + poti.length + ' files match; ' + nap.length + ' could not be downloaded: ' + nap.join(', ') :
+            '\u2713 All ' + ok.length + ' files of this page match the published source.');
+          out.appendChild(glava);
+          out.appendChild(el('div', 'sm-stat', 'Published record: ' + (c ? 'commit ' + String(c).slice(0, 12) : 'GitHub main') + kdaj + '. Right after an update the record can lag a few minutes; try again if one file differs. A check that runs on the page can be faked together with the page: the independent record is SHA256SUMS.txt on GitHub.'));
+        });
+      })
+      .catch(function (e) { out.className = 'sm-stat err'; out.textContent = 'Could not check: ' + (e.message || e) + '. You can compare the files with SHA256SUMS.txt on GitHub yourself.'; })
+      .then(function () { g.disabled = false; });
+  }
+  // 2.1.3: the Disclaimer link opens the folded part and scrolls to it; the Safe address after # stays in the page address
+  function odpriDisc() {
+    var d = $('disclaimer'); if (!d) return;
+    var det = d.querySelector('details'); if (det) det.open = true;
+    try { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { d.scrollIntoView(); }
   }
   function beriHash() {
+    if ((location.hash || '') === '#disclaimer') { odpriDisc(); return; }
     if (/^#sign=/.test(location.hash || '')) { odpriZahtevo('SMTX1.' + location.hash.slice(6)); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} return; }
     var h = (location.hash || '').slice(1).split('&');
     if (jeNaslov(h[0])) {

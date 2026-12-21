@@ -381,4 +381,9 @@ Change log of the additions
 2026-12-21  Safe Manager 2.1.2: "How it works" and the longer part of the disclaimer and privacy notes fold open with a
             button (HTML details element, no script); the key disclaimer lines stay visible.
 
+2026-12-21  Safe Manager 2.1.3: "Verify this page" compares the SHA-256 of every file of the Safe Manager, as the browser
+            receives it, with the public record (sums.json) of the latest commit on GitHub; .htaccess connect-src
+            adds 'self', api.github.com and raw.githubusercontent.com for it. The Disclaimer link opens the folded
+            part and keeps the Safe address in the page address.
+
 Contact: info@stakescreener.com
