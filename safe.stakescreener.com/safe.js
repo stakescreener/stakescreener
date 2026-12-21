@@ -108,10 +108,14 @@
  * owner) follow the new wallet; addresses that were typed are never changed.
  * 2.1.2 (21 Dec 2026): "How it works" and the longer part of the disclaimer fold open (index.html, safe.css only).
  * 2.1.3 (21 Dec 2026): the Disclaimer link opens the folded part and scrolls to it, and keeps the Safe address in the
- * page address; a #disclaimer link from elsewhere opens it too. "Verify this page" compares every file of this page, as
+ * page address; a #disclaimer link from elsewhere opens it too (2.1.4: no longer opens it; footer links removed in 2.1.4-2.1.5). "Verify this page" compares every file of this page, as
  * the browser received it, with the public record on GitHub (CSP connect-src: 'self', api.github.com, raw.githubusercontent.com).
  * 2.1.4 (21 Dec 2026): footer "Disclaimer" removed (the card is right above it); footer "Verify" scrolls to the
  * "Verify this page" button instead of leaving for stakescreener.com; the disclaimer details open only with their button.
+ * 2.1.5 (21 Dec 2026): footer "Verify" link removed (index.html only).
+ * 2.1.6 (21 Dec 2026): History also shows deposits (native coin and known tokens; unknown tokens only counted, as they are
+ * often spam) and the creation of the Safe; Find by owner shows other owners in checksum form; "Verify this page" checks
+ * again twice, 30 s apart, before it warns (the record on GitHub can lag right after an update).
  */
 (function () {
   'use strict';
@@ -950,31 +954,116 @@
       });
     });
   }
+  // 2.1.6: deposits (native coin and tokens the page knows) and the creation of the Safe, next to executed transactions.
+  // Transfers of unknown tokens are only counted: their names are often spam with links ("Visit … to claim").
+  var EV_SETUP = '0x141df868a6331af528e38c83b7aa03edc19be66e37ae67f9285bf4f8e3c6a1a8', EV_REC = '0x3d0ce9bfc3ed7d6862dbb28b2dea94561fe714a1b4d019aa8af39730d1ad7c3d', EV_TR = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+  function razberiSetup(data, top1) {
+    var n = Number(w(data, 4)), ow = []; for (var i = 0; i < n && i < 50; i++) ow.push('0x' + String(data).slice(2 + 64 * (5 + i) + 24, 2 + 64 * (6 + i)));
+    var by = top1 ? '0x' + top1.slice(26) : null; if (by && enako(by, SF.factory)) by = null;   // the factory is not who created it
+    return { T: Number(w(data, 1)), ow: ow, by: by };
+  }
+  function opisSetup(x) { return 'Safe created' + (x.T && x.ow.length ? ': ' + x.T + ' of ' + x.ow.length + ' owners' : '') + (x.by ? ', by ' + kratko(x.by) : ''); }
+  function plsApi(q) {
+    var i = 0;
+    function poskus() { if (i >= ISCI.pls.length) return Promise.reject(new Error('explorer not reachable')); return jsonGet(ISCI.pls[i++] + q, 15000).then(function (j) { if (!j || (!Array.isArray(j.result) && j.status !== '0')) throw new Error('bad answer'); return Array.isArray(j.result) ? j.result : []; }).catch(poskus); }
+    return poskus();
+  }
+  function prejeto(ch, a, znani) {   // -> { l: [{cas, hash, kind, opis}], skrito: n }
+    var c = CH[ch], zn = {}; znani.forEach(function (t) { zn[t.a.toLowerCase()] = t; });
+    var out = [], skrito = 0;
+    function dodajTok(tok, v, od, cas, hash) {
+      var t = zn[String(tok).toLowerCase()]; if (!t) { skrito++; return; }
+      out.push({ cas: cas, hash: hash, kind: 'in', opis: 'Received ' + tocno(BigInt(v), t.dec) + ' ' + t.k + (od ? ' from ' + kratko(od) : '') });
+    }
+    if (ch === 'pls') {
+      var base = '?module=logs&action=getLogs&fromBlock=0&toBlock=latest&address=' + a + '&topic0=';
+      return Promise.all([plsApi(base + EV_SETUP), plsApi(base + EV_REC), plsApi('?module=account&action=tokentx&sort=desc&page=1&offset=100&address=' + a)]).then(function (r) {
+        r[0].slice(0, 1).forEach(function (g) { out.push({ cas: parseInt(g.timeStamp, 16) * 1000, hash: g.transactionHash, kind: 'create', opis: opisSetup(razberiSetup(g.data, g.topics && g.topics[1])) }); });
+        r[1].slice(-25).forEach(function (g) { out.push({ cas: parseInt(g.timeStamp, 16) * 1000, hash: g.transactionHash, kind: 'in', opis: 'Received ' + tocno(w(g.data, 0), 18) + ' ' + c.sym + (g.topics && g.topics[1] ? ' from ' + kratko('0x' + g.topics[1].slice(26)) : '') }); });
+        r[2].filter(function (t) { return enako(t.to, a); }).slice(0, 25).forEach(function (t) { dodajTok(t.contractAddress, t.value, t.from, Number(t.timeStamp) * 1000, t.hash); });
+        return { l: out, skrito: skrito };
+      });
+    }
+    if (ch === 'eth') {
+      var api = ISCI.eth.replace('/owners/', '/safes/') + checksum(a);
+      // one request after the other, and once more after 2 s on HTTP 429 (the Safe service limits bursts)
+      var vlj = function (u) { return jsonGet(u, 15000).catch(function (e) { if (!/429/.test(e && e.message)) throw e; return new Promise(function (ok) { setTimeout(ok, 2000); }).then(function () { return jsonGet(u, 15000); }); }); };
+      return vlj(api + '/incoming-transfers/?limit=25').then(function (inc) { return vlj(api + '/creation/').catch(function () { return null; }).then(function (cr) { return [inc, cr]; }); }).then(function (r) {
+        (r[0] && r[0].results || []).forEach(function (t) {
+          var cas = Date.parse(t.executionDate);
+          if (t.type === 'ETHER_TRANSFER') out.push({ cas: cas, hash: t.transactionHash, kind: 'in', opis: 'Received ' + tocno(BigInt(t.value || 0), 18) + ' ETH' + (t.from ? ' from ' + kratko(t.from) : '') });
+          else if (t.type === 'ERC20_TRANSFER' && t.tokenAddress) dodajTok(t.tokenAddress, t.value || 0, t.from, cas, t.transactionHash);
+          else skrito++;
+        });
+        if (r[1] && r[1].transactionHash) out.push({ cas: Date.parse(r[1].created), hash: r[1].transactionHash, kind: 'create', opis: 'Safe created' + (r[1].creator ? ', by ' + kratko(r[1].creator) : '') });
+        return { l: out, skrito: skrito };
+      });
+    }
+    // testnet: events over the last ~3M blocks
+    return rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_blockNumber', params: [] }]).then(function (r) {
+      var b = Number(res(r[0]) || 0), k = [], id = 0;
+      for (var do_ = b; do_ > 0 && b - do_ < 3000000; do_ -= 1000000) {
+        var od = '0x' + Math.max(0, do_ - 999999).toString(16), dok = '0x' + do_.toString(16);
+        k.push({ jsonrpc: '2.0', id: id++, method: 'eth_getLogs', params: [{ address: a, topics: [[EV_SETUP, EV_REC]], fromBlock: od, toBlock: dok }] });
+        k.push({ jsonrpc: '2.0', id: id++, method: 'eth_getLogs', params: [{ topics: [EV_TR, null, '0x' + pa(a)], fromBlock: od, toBlock: dok }] });
+      }
+      return rpc(ch, k);
+    }).then(function (r) {
+      var ev = []; r.forEach(function (x) { (res(x) || []).forEach(function (g) { ev.push(g); }); });
+      ev.sort(function (x, y) { return parseInt(y.blockNumber, 16) - parseInt(x.blockNumber, 16); });
+      var vz = []; ev.forEach(function (g) {
+        if (g.topics[0] === EV_TR) { if (!zn[String(g.address).toLowerCase()]) { skrito++; return; } }
+        if (vz.length < 26) vz.push(g);
+      });
+      if (!vz.length) return { l: out, skrito: skrito };
+      var bl = {}; vz.forEach(function (g) { bl[g.blockNumber] = 1; });
+      var bk = Object.keys(bl).map(function (x, i) { return { jsonrpc: '2.0', id: i, method: 'eth_getBlockByNumber', params: [x, false] }; });
+      return rpc(ch, bk).then(function (r2) {
+        var t = {}; bk.forEach(function (x, i) { var b = res(r2[i]); if (b) t[x.params[0]] = parseInt(b.timestamp, 16) * 1000; });
+        vz.forEach(function (g) {
+          var cas = t[g.blockNumber] || null;
+          if (g.topics[0] === EV_SETUP) out.push({ cas: cas, hash: g.transactionHash, kind: 'create', opis: opisSetup(razberiSetup(g.data, g.topics[1])) });
+          else if (g.topics[0] === EV_REC) out.push({ cas: cas, hash: g.transactionHash, kind: 'in', opis: 'Received ' + tocno(w(g.data, 0), 18) + ' ' + c.sym + (g.topics[1] ? ' from ' + kratko('0x' + g.topics[1].slice(26)) : '') });
+          else dodajTok(g.address, w(g.data, 0), g.topics[1] ? '0x' + g.topics[1].slice(26) : null, cas, g.transactionHash);
+        });
+        return { l: out, skrito: skrito };
+      });
+    });
+  }
   function risiZgodovino() {
     var box = $('sm-hist'), ch = st.ch, a = st.safe; box.hidden = false; box.textContent = '';
     box.appendChild(el('div', 'sm-lbl', 'History \u2014 ' + CH[ch].name));
     var vsebina = el('div');
-    var g = gumb('Show the last 25 transactions', null, function () {
+    var znani = (st.d && st.d.tokList || []).slice();
+    var g = gumb('Show the history', null, function () {
       g.disabled = true; vsebina.textContent = ''; vsebina.appendChild(el('div', 'sm-stat', 'Loading\u2026'));
       var p = ch === 'pls' ? zgodovinaPls(a) : ch === 'eth' ? zgodovinaEth(a) : zgodovinaRpc(ch, a);
-      p.then(function (l) {
+      var pin = prejeto(ch, a, znani).catch(function (e) { return { l: [], skrito: 0, err: e && e.message || String(e) }; });   // 2.1.6
+      Promise.all([p, pin]).then(function (rr) {
+        var l = rr[0].concat(rr[1].l); l.sort(function (x, y) { return (y.cas || 0) - (x.cas || 0); });
+        var inInfo = rr[1];
         if (st.safe !== a || st.ch !== ch) return;
         vsebina.textContent = ''; g.disabled = false;
-        if (!l.length) { vsebina.appendChild(el('div', 'sm-stat', 'No executed Safe transactions found.')); return; }
+        if (!l.length) { vsebina.appendChild(el('div', 'sm-stat', 'No Safe transactions, deposits or creation found.' + (inInfo.err ? ' Deposits could not be loaded: ' + inInfo.err : ''))); return; }
         var tw = el('div', 'sm-tw'), t = el('table', 'sm-t'), th = el('tr');
         ['Date', 'What', 'Result', ''].forEach(function (x) { th.appendChild(el('th', null, x)); });
         var thead = el('thead'); thead.appendChild(th); t.appendChild(thead); var tb = el('tbody');
         l.forEach(function (x) {
           var r = el('tr');
           r.appendChild(el('td', null, x.cas ? new Date(x.cas).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '\u2014'));
-          r.appendChild(el('td', null, x.to ? opisi(ch, x.to, x.value, x.data, x.op) : 'Executed through another contract (' + kratko(x.via || '?') + ')'));
-          r.appendChild(el('td', x.ok === false ? 'sm-bad' : x.ok ? 'sm-good' : null, x.ok === false ? 'failed' : x.ok ? 'done' : '?'));
+          r.appendChild(el('td', null, x.kind ? x.opis : x.to ? opisi(ch, x.to, x.value, x.data, x.op) : 'Executed through another contract (' + kratko(x.via || '?') + ')'));
+          if (x.kind) r.appendChild(el('td', 'sm-good', x.kind === 'in' ? 'received' : 'created'));
+          else r.appendChild(el('td', x.ok === false ? 'sm-bad' : x.ok ? 'sm-good' : null, x.ok === false ? 'failed' : x.ok ? 'done' : '?'));
           var c4 = el('td', 'sm-act'); var ln = el('a', null, 'view \u2197'); ln.href = CH[ch].tx + x.hash; ln.target = '_blank'; ln.rel = 'noopener'; c4.appendChild(ln); r.appendChild(c4);
           ['Date', 'What', 'Result', ''].forEach(function (lb, i) { if (lb) r.children[i].setAttribute('data-l', lb); });
           tb.appendChild(r);
         });
         t.appendChild(tb); tw.appendChild(t); vsebina.appendChild(tw);
         vsebina.appendChild(el('div', 'sm-stat', ch === 'pls' ? 'From the explorer: Safe transactions sent directly to the Safe (newest 25). One executed through another contract is not listed.' : ch === 'eth' ? 'From the Safe Transaction Service (newest 25).' : 'From the Safe\u2019s own events over about the last year (newest 25).'));
+        // 2.1.6: deposits note
+        vsebina.appendChild(el('div', 'sm-stat', inInfo.err ? 'Deposits and creation could not be loaded: ' + inInfo.err + '.' :
+          'Deposits: ' + CH[ch].sym + ' and the tokens this page knows' + (znani.length ? ' (' + znani.map(function (t) { return t.k; }).join(', ') + ')' : '') + ', newest 25.' +
+          (inInfo.skrito ? ' ' + inInfo.skrito + ' transfer(s) of other tokens are not shown: unknown tokens sent to a Safe are often spam, never open links in their names.' : '')));
       }, function (e) { g.disabled = false; vsebina.textContent = ''; vsebina.appendChild(el('div', 'sm-stat err', 'Could not load the history: ' + (e.message || e))); });
     });
     box.appendChild(g); box.appendChild(vsebina);
@@ -1261,7 +1350,7 @@
       r.appendChild(el('td', null, String(s.st)));
       var c5 = el('td', null, fmt(s.nat, 18) + ' ' + c.sym); if (s.hex > 0n) c5.appendChild(el('span', 'sm-sub', fmt(s.hex, 8) + ' HEX')); r.appendChild(c5);
       var drugi = s.owners.filter(function (o) { return !enako(o, owner); });
-      var c6 = el('td'); drugi.forEach(function (o) { c6.appendChild(el('span', 'sm-sub', o)); }); if (!drugi.length) c6.textContent = '\u2014'; r.appendChild(c6);
+      var c6 = el('td'); drugi.forEach(function (o) { c6.appendChild(el('span', 'sm-sub', checksum(o))); }); /* 2.1.6: checksum */ if (!drugi.length) c6.textContent = '\u2014'; r.appendChild(c6);
       var c7 = el('td', 'sm-act'); c7.appendChild(gumb('Open', 'sm-btn-p', function () { odpri(s.a, s.ch); })); r.appendChild(c7);
       ['Safe', 'Chain', 'Signatures', 'HEX stakes', 'Balance', 'Other owners', ''].forEach(function (l, i) { if (r.children[i] && l) r.children[i].setAttribute('data-l', l); });
       tb.appendChild(r);
@@ -1688,7 +1777,7 @@
     beriHash();
     // 2.0.6: a link pasted into a tab where this page is already open only changes the part after "#" (no reload)
     window.addEventListener('hashchange', beriHash);
-    if ($('sm-verify')) $('sm-verify').addEventListener('click', preveriStran);
+    if ($('sm-verify')) $('sm-verify').addEventListener('click', function () { preveriStran(0); });
     [].slice.call(document.querySelectorAll('a[href="#verify"]')).forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); pojdiVerify(); }); });
   }
   // 2.1.3: "Verify this page" - downloads the public record (sums.json) of the latest commit from GitHub and compares the
@@ -1696,8 +1785,9 @@
   // A check that runs on the page can be faked together with the page: the independent record is GitHub itself.
   var GH_API = 'https://api.github.com/repos/stakescreener/stakescreener/commits/main', GH_RAW = 'https://raw.githubusercontent.com/stakescreener/stakescreener/';
   function hexBuf(b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
-  function preveriStran() {
+  function preveriStran(poskus) {
     var g = $('sm-verify'), out = $('sm-vres'); if (!g || !out) return;
+    poskus = typeof poskus === 'number' ? poskus : 0; var znova = false;   // 2.1.6: retry before warning (GitHub can lag after an update)
     if (location.hostname !== 'safe.stakescreener.com') {
       out.className = 'sm-stat'; out.textContent = 'This is a local copy. Check it with python3 verify.py --github in the package folder: it compares the files with the record of the exact release commit.'; return;
     }
@@ -1721,6 +1811,11 @@
             .then(nasl);
         }
         return nasl().then(function () {
+          if (slabo.length && poskus < 2) {
+            znova = true; out.className = 'sm-stat';
+            out.textContent = slabo.length + ' file(s) differ from the record on GitHub (' + slabo.join(', ') + '). Right after an update the record can lag behind, so the check runs again in 30 s (' + (poskus + 1) + ' of 2)\u2026';
+            setTimeout(function () { preveriStran(poskus + 1); }, 30000); return;
+          }
           out.textContent = '';
           var c = z.commit || sha, kdaj = z.generated ? ', ' + z.generated : '';
           var glava = el('div', slabo.length ? 'sm-warn' : nap.length ? 'sm-warn' : 'sm-ok',
@@ -1732,7 +1827,7 @@
         });
       })
       .catch(function (e) { out.className = 'sm-stat err'; out.textContent = 'Could not check: ' + (e.message || e) + '. You can compare the files with SHA256SUMS.txt on GitHub yourself.'; })
-      .then(function () { g.disabled = false; });
+      .then(function () { if (!znova) g.disabled = false; });
   }
   // 2.1.4: the footer "Verify" link scrolls to the "Verify this page" button and marks it (it does not start the check);
   // the Safe address after # stays in the page address. The footer Disclaimer link was removed (the card is right above).

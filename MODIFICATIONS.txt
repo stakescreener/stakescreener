@@ -392,4 +392,8 @@ Change log of the additions
 
 2026-12-21  Safe Manager 2.1.5: footer "Verify" link removed (the "Verify this page" button is right above it).
 
+2026-12-21  Safe Manager 2.1.6: History also shows deposits (native coin and tokens the page knows; transfers of unknown
+            tokens are only counted, as they are often spam) and the creation of the Safe; Find by owner shows other
+            owners in checksum form; "Verify this page" checks again twice, 30 s apart, before it warns.
+
 Contact: info@stakescreener.com
