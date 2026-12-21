@@ -386,4 +386,8 @@ Change log of the additions
             adds 'self', api.github.com and raw.githubusercontent.com for it. The Disclaimer link opens the folded
             part and keeps the Safe address in the page address.
 
+2026-12-21  Safe Manager 2.1.4: footer "Disclaimer" link removed (the card is right above it); footer "Verify" scrolls to
+            the page's own "Verify this page" button; the disclaimer details open only with their button.
+            info.html: notes that "Verify now" checks stakescreener.com only and links the Safe Manager's own button.
+
 Contact: info@stakescreener.com

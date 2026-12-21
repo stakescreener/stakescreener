@@ -110,6 +110,8 @@
  * 2.1.3 (21 Dec 2026): the Disclaimer link opens the folded part and scrolls to it, and keeps the Safe address in the
  * page address; a #disclaimer link from elsewhere opens it too. "Verify this page" compares every file of this page, as
  * the browser received it, with the public record on GitHub (CSP connect-src: 'self', api.github.com, raw.githubusercontent.com).
+ * 2.1.4 (21 Dec 2026): footer "Disclaimer" removed (the card is right above it); footer "Verify" scrolls to the
+ * "Verify this page" button instead of leaving for stakescreener.com; the disclaimer details open only with their button.
  */
 (function () {
   'use strict';
@@ -1687,7 +1689,7 @@
     // 2.0.6: a link pasted into a tab where this page is already open only changes the part after "#" (no reload)
     window.addEventListener('hashchange', beriHash);
     if ($('sm-verify')) $('sm-verify').addEventListener('click', preveriStran);
-    [].slice.call(document.querySelectorAll('a[href="#disclaimer"]')).forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); odpriDisc(); }); });
+    [].slice.call(document.querySelectorAll('a[href="#verify"]')).forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); pojdiVerify(); }); });
   }
   // 2.1.3: "Verify this page" - downloads the public record (sums.json) of the latest commit from GitHub and compares the
   // SHA-256 of every file of this page, as this browser receives it, with it. Server-side .htaccess cannot be downloaded.
@@ -1732,14 +1734,15 @@
       .catch(function (e) { out.className = 'sm-stat err'; out.textContent = 'Could not check: ' + (e.message || e) + '. You can compare the files with SHA256SUMS.txt on GitHub yourself.'; })
       .then(function () { g.disabled = false; });
   }
-  // 2.1.3: the Disclaimer link opens the folded part and scrolls to it; the Safe address after # stays in the page address
-  function odpriDisc() {
-    var d = $('disclaimer'); if (!d) return;
-    var det = d.querySelector('details'); if (det) det.open = true;
-    try { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { d.scrollIntoView(); }
+  // 2.1.4: the footer "Verify" link scrolls to the "Verify this page" button and marks it (it does not start the check);
+  // the Safe address after # stays in the page address. The footer Disclaimer link was removed (the card is right above).
+  function pojdiVerify() {
+    var c = $('verify'), g = $('sm-verify'); if (!c) return;
+    try { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { c.scrollIntoView(); }
+    if (g) { try { g.focus({ preventScroll: true }); } catch (e) { g.focus(); } }
   }
   function beriHash() {
-    if ((location.hash || '') === '#disclaimer') { odpriDisc(); return; }
+    if ((location.hash || '') === '#verify') { pojdiVerify(); return; }
     if (/^#sign=/.test(location.hash || '')) { odpriZahtevo('SMTX1.' + location.hash.slice(6)); try { $('sm-pend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} return; }
     var h = (location.hash || '').slice(1).split('&');
     if (jeNaslov(h[0])) {
