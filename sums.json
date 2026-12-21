@@ -1,12 +1,12 @@
 {
  "site": "https://stakescreener.com",
- "generated": "2026-12-21 10:05 UTC",
+ "generated": "2026-12-21 10:10 UTC",
  "files": {
   ".htaccess": "804b2b27f2561d92f840b08be6bb7a8006ed7451d0dc4205079ff8a95b409a59",
   ".htaccess.example": "49e478cd27e8fc36eff83237c32874f7982315ecd3db73abf846a0cff89008e6",
   "CSP-ENDPOINTS.txt": "5180798741f8d74a890415f2f505cc2172b708e33df4fa95b08bfddb9c17bdbf",
   "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-  "MODIFICATIONS.txt": "176e5a48ca6c85450f92fb9897146165393c657aaaea32620e2506f7b1887594",
+  "MODIFICATIONS.txt": "70923109ef2af00c943e6915561557ccef21341ec4bec867a4dc31cfbe9e0542",
   "THIRD-PARTY-NOTICES.txt": "cd34f7bc48492d747cf32487cbb604031e068ba4173decee8cc7c29a595165f9",
   "app.js": "3f1d9d53a7d5b92f6bf0195708f3eabf8a662574afd14bbd39bb468a6b16eb72",
   "apple-touch-icon.png": "a9dc2af0704702e64251e2cf5f619b46f718a8c677155e66dcb719f07435a8bb",
@@ -86,7 +86,7 @@
   "safe.stakescreener.com/fonts/raleway-800.ttf": "3b63b06b2f4285a4184ef2dec54e69f37da07caf3e5cdb2a24193a4e50673a33",
   "safe.stakescreener.com/fonts/space-mono-400.ttf": "829aad32ab9525358de2a7ebc718d05a6b335e67421aad5e1e09cd1fa796af4e",
   "safe.stakescreener.com/fonts/space-mono-700.ttf": "5be2b984cdb8befc8ad1871d10f1aa8337f7d2bae3c6bf0ce720d0745ac1a8ec",
-  "safe.stakescreener.com/index.html": "46a9aff2cde45aba05acf105e97ceedf952157ba655bc3724f1025af0b970c88",
+  "safe.stakescreener.com/index.html": "0aa636990cec9adc9939e071b4c6e2e813ee8dde5ee4cfbfd0afa3a7da423e21",
   "safe.stakescreener.com/robots.txt": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
   "safe.stakescreener.com/safe.css": "f1355f87525ecc21a1fe5123668b7c3610e3b64448a92fa59e778353f8a07221",
   "safe.stakescreener.com/safe.js": "6cc444e307dd9fec853ce4175b1a1827dbeaa958997b7e47e3a36beec6d90f94",

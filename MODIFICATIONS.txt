@@ -390,4 +390,6 @@ Change log of the additions
             the page's own "Verify this page" button; the disclaimer details open only with their button.
             info.html: notes that "Verify now" checks stakescreener.com only and links the Safe Manager's own button.
 
+2026-12-21  Safe Manager 2.1.5: footer "Verify" link removed (the "Verify this page" button is right above it).
+
 Contact: info@stakescreener.com
