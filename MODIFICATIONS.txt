@@ -375,4 +375,7 @@ Change log of the additions
             names mainnet and its real coin; the Send form keeps what was typed when the card is redrawn; on phones
             the address fields use the full width.
 
+2026-12-21  Safe Manager 2.1.1: after a wallet switch, the addresses the page filled in itself (first owner in Create,
+            Find by owner) follow the new wallet; addresses that were typed are never changed.
+
 Contact: info@stakescreener.com

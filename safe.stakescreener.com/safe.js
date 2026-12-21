@@ -104,6 +104,8 @@
  * 2.1.0 (21 Dec 2026): Find by owner names the sources it is still waiting for and gives up on each after 15 s; executed
  * requests in the list no longer show a signature count; "Create the same Safe on …" names mainnet and its real coin; the
  * Send form keeps what was typed when the card is redrawn; on phones the address fields use the full width.
+ * 2.1.1 (21 Dec 2026): after a wallet switch, the addresses the page filled in itself (first owner in Create, Find by
+ * owner) follow the new wallet; addresses that were typed are never changed.
  */
 (function () {
   'use strict';
@@ -1008,7 +1010,8 @@
     var imeVer = st.walletCh === '0x171' ? 'PulseChain' : st.walletCh === '0x1' ? 'Ethereum' : st.walletCh === '0x3af' ? 'PulseChain testnet' : st.walletCh ? 'chain ' + parseInt(st.walletCh, 16) : '';   // 2.0.8: no "chain NaN" before the chain is known
     $('sm-acc').textContent = st.acc ? kratko(st.acc) + (imeVer ? ' \u00b7 ' + imeVer : '') : '';
     $('sm-connect').textContent = st.acc ? 'Connected' : 'Connect wallet';
-    if (st.acc && $('sm-fown') && !$('sm-fown').value) $('sm-fown').value = st.acc;
+    var fo = $('sm-fown');   // 2.1.1: a value the page filled in itself follows the wallet; a typed one stays
+    if (st.acc && fo && (!fo.value || (fo.dataset.auto && !enako(fo.value.trim(), st.acc)))) { fo.value = st.acc; fo.dataset.auto = '1'; }
     if (st.osveziCreate) st.osveziCreate();
   }
   function zamenjajVerigo() { return verigaZa(st.ch); }
@@ -1502,11 +1505,11 @@
     var lst = el('div'); lst.style.marginTop = '10px'; box.appendChild(lst);
     function vrstica(v) {
       var r = el('div', 'sm-row'); r.style.marginTop = '8px';
-      var i = el('input', 'sm-in'); i.placeholder = 'Owner address 0x\u2026'; i.spellcheck = false; i.value = v || ''; i.addEventListener('input', prikazi);
+      var i = el('input', 'sm-in'); i.placeholder = 'Owner address 0x\u2026'; i.spellcheck = false; i.value = v || ''; i.addEventListener('input', function () { delete i.dataset.auto; prikazi(); });
       var x = gumb('Remove', null, function () { if (cr.rows.length > 1) { lst.removeChild(r); cr.rows.splice(cr.rows.indexOf(i), 1); prikazi(); } });
       r.appendChild(i); r.appendChild(x); lst.appendChild(r); cr.rows.push(i);
     }
-    vrstica(st.acc || '');
+    vrstica(st.acc || ''); if (st.acc) cr.rows[0].dataset.auto = '1';   // 2.1.1: filled by the page, not typed
     var r2 = el('div', 'sm-row'); r2.style.marginTop = '10px';
     r2.appendChild(gumb('+ Add owner', null, function () { vrstica(''); prikazi(); }));
     var pl = el('label'); pl.style.cssText = 'display:flex;align-items:center;gap:8px;flex:0 0 auto;font-size:13px;color:#a7a1c4;white-space:nowrap';
@@ -1533,7 +1536,10 @@
       return { e: e, ow: ow, T: Number(T) };
     }
     function prikazi() {
-      if (st.acc && cr.rows.length && !cr.rows.some(function (i) { return i.value.trim(); })) cr.rows[0].value = st.acc;
+      if (st.acc && cr.rows.length && !cr.rows.some(function (i) { return i.value.trim(); })) { cr.rows[0].value = st.acc; cr.rows[0].dataset.auto = '1'; }
+      // 2.1.1: after a wallet switch the owner the page filled in itself follows the wallet (typed owners are never changed;
+      // if the new wallet is already listed, the previous one stays so no owner is lost)
+      if (st.acc) cr.rows.forEach(function (i) { if (i.dataset.auto && !enako(i.value.trim(), st.acc) && !cr.rows.some(function (o) { return o !== i && enako(o.value.trim(), st.acc); })) i.value = st.acc; });
       var p = plan(); pred.textContent = ''; opoz.hidden = true;
       // 2.0.11: the result of the previous creation is removed once owners or the threshold no longer match it
       if (cr.last && !st.busy && rez.querySelector('.sm-ok') && (p.T !== cr.last.T || p.ow.length !== cr.last.ow.length || p.ow.some(function (o, i) { return !enako(o, cr.last.ow[i]); }))) rez.textContent = '';
@@ -1666,7 +1672,8 @@
     risiPend();
     $('sm-fgo').addEventListener('click', najdi);
     $('sm-fown').addEventListener('keydown', function (e) { if (e.key === 'Enter') najdi(); });
-    $('sm-fme').addEventListener('click', function () { if (st.acc) { $('sm-fown').value = st.acc; najdi(); } else { fstat('Connect your wallet first (top right), or paste the owner address.', true); } });
+    $('sm-fown').addEventListener('input', function () { delete $('sm-fown').dataset.auto; });
+    $('sm-fme').addEventListener('click', function () { if (st.acc) { $('sm-fown').value = st.acc; $('sm-fown').dataset.auto = '1'; najdi(); } else { fstat('Connect your wallet first (top right), or paste the owner address.', true); } });
     if (KOT_DATOTEKA) stat(NAVODILO_DAT, true);
     if (eth() && eth().on) {
       eth().on('accountsChanged', function (a) { st.acc = a && a[0] || null; osveziAcc(); if (dOk()) risi(); });
