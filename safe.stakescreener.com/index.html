@@ -9,7 +9,7 @@
 <link rel="canonical" href="https://safe.stakescreener.com/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="./safe.css?v=20261221a">
+<link rel="stylesheet" href="./safe.css?v=20261221c">
 </head>
 <body>
 <header class="sm-hdr">
@@ -62,12 +62,19 @@
   <section id="sm-rpc" class="sm-card" hidden></section>
   <section id="sm-log" class="sm-card sm-logc" hidden><div class="sm-lbl">Activity</div><div id="sm-logi"></div></section>
 
-  <section class="sm-note">
-    <p><b>How it works.</b> A Safe is a contract wallet. With a threshold of 1, any single owner can execute a transaction for it. This page builds the call (for example <code>stakeEnd</code> on the HEX contract) and wraps it in the Safe's <code>execTransaction</code>, signed by your connection as an owner. It then simulates the transaction and only after that asks your wallet to send it. A Safe that needs more than one signature works with a signing request: the first owner signs (no gas), passes the request on, the others sign, and the last one executes it.</p>
-    <p><b>Emergency end (EES)</b> ends a stake before its end date. HEX takes a penalty, and the page shows the exact amount first. That calculation follows the HEX contract and was verified to the last heart against 8 real early ends. <b>Ending on time</b> has no penalty. Ending more than 14 days late does have one.</p>
-    <p>Read-only parts use public RPCs. There is no tracking and no WalletConnect or other third-party wallet SDK, only the wallet in your browser (MetaMask, Rabby, OKX; a Ledger works through them). The source code is public and covered by <a href="https://stakescreener.com/info.html#verify">Verify this site</a>. Use at your own risk. Informational tool, not financial advice.</p>
-    <p><b>Run it locally.</b> Prefer not to trust future updates? Download a fixed release package from <a href="https://github.com/stakescreener/stakescreener/releases" target="_blank" rel="noopener">GitHub releases</a>, check it with <code>verify.py</code> and run it on your own computer with <code>serve.py</code> (Python 3 only).</p>
-    <p>StakeScreener and this page are <b>not affiliated</b> with Staker app, Safe or SafeDAO. The names are used only to say which accounts the tool works with.</p>
+  <section class="sm-card sm-fold">
+    <div class="sm-lbl">How it works</div>
+    <p class="sm-fold-sum">A Safe is a contract wallet. This page builds each action, simulates it, and only then hands it to the wallet in your browser. The source code is public: <a href="https://stakescreener.com/info.html#verify">Verify this site</a>.</p>
+    <details class="sm-det">
+      <summary class="sm-btn"><span class="sm-det-o">Show details</span><span class="sm-det-z">Hide details</span></summary>
+      <div class="sm-note">
+      <p><b>How it works.</b> A Safe is a contract wallet. With a threshold of 1, any single owner can execute a transaction for it. This page builds the call (for example <code>stakeEnd</code> on the HEX contract) and wraps it in the Safe's <code>execTransaction</code>, signed by your connection as an owner. It then simulates the transaction and only after that asks your wallet to send it. A Safe that needs more than one signature works with a signing request: the first owner signs (no gas), passes the request on, the others sign, and the last one executes it.</p>
+      <p><b>Emergency end (EES)</b> ends a stake before its end date. HEX takes a penalty, and the page shows the exact amount first. That calculation follows the HEX contract and was verified to the last heart against 8 real early ends. <b>Ending on time</b> has no penalty. Ending more than 14 days late does have one.</p>
+      <p>Read-only parts use public RPCs. There is no tracking and no WalletConnect or other third-party wallet SDK, only the wallet in your browser (MetaMask, Rabby, OKX; a Ledger works through them). The source code is public and covered by <a href="https://stakescreener.com/info.html#verify">Verify this site</a>. Use at your own risk. Informational tool, not financial advice.</p>
+      <p><b>Run it locally.</b> Prefer not to trust future updates? Download a fixed release package from <a href="https://github.com/stakescreener/stakescreener/releases" target="_blank" rel="noopener">GitHub releases</a>, check it with <code>verify.py</code> and run it on your own computer with <code>serve.py</code> (Python 3 only).</p>
+      <p>StakeScreener and this page are <b>not affiliated</b> with Staker app, Safe or SafeDAO. The names are used only to say which accounts the tool works with.</p>
+      </div>
+    </details>
   </section>
 
   <section id="disclaimer" class="sm-card sm-disc">
@@ -75,13 +82,17 @@
     <ul>
       <li><b>You sign every transaction yourself.</b> This page never holds keys or funds and cannot move anything on its own. It only prepares a transaction and hands it to the wallet in your browser; nothing happens until you confirm it there.</li>
       <li><b>Transactions are final.</b> An ended stake cannot be restarted and a transfer cannot be reversed. Check the action, the amount and the recipient before you confirm, also on your hardware wallet's screen.</li>
+      <li>Nothing on this site is financial, investment, tax or legal advice. The tool is open source and provided <b>&ldquo;as is&rdquo;, without any warranty</b>. Use it at your own risk.</li>
+    </ul>
+    <details class="sm-det">
+      <summary class="sm-btn"><span class="sm-det-o">Show the full disclaimer and privacy</span><span class="sm-det-z">Hide details</span></summary>
+    <ul>
       <li><b>Emergency end (EES)</b> ends a stake before its end date, and the HEX contract takes a penalty that can be a large part of the stake or all of the yield. The amount shown is calculated from the HEX data up to now; the contract applies the exact rules on the day the transaction is mined.</li>
       <li><b>A simulation is not a guarantee.</b> Each action is checked with <code>eth_call</code> before sending, but the blockchain can change between the simulation and the moment your transaction is mined.</li>
       <li><b>Safes with a threshold of 1:</b> any single owner can end stakes and move everything the Safe holds. Make sure you know and control every owner listed.</li>
       <li><b>Changing owners</b> changes who controls the Safe. A wrong address, or more signatures needed than owners you control, can lock you out for good. Check every address and the before &rarr; after preview, also on your hardware wallet. A change applies only on the chain you selected.</li>
       <li>Values, balances and HDRN / COM / SAFE amounts are read from public RPC nodes and Safe&rsquo;s allocation files and can be <b>wrong, delayed or missing</b>. Hedron, Communis and SafeDAO are third parties; their contracts decide what is minted or claimed.</li>
       <li>StakeScreener is <b>not affiliated</b> with Staker app, Safe, SafeDAO, HEX, Hedron or Communis.</li>
-      <li>Nothing on this site is financial, investment, tax or legal advice. The tool is open source and provided <b>&ldquo;as is&rdquo;, without any warranty</b>. Use it at your own risk.</li>
     </ul>
     <div class="sm-lbl sm-lbl-gap">Privacy</div>
     <ul>
@@ -91,9 +102,10 @@
       <li>For a Safe on Ethereum, the page reads its SAFE token allocation file from Safe (safe-claiming-app-data.safe.global). That request contains the Safe address.</li>
       <li>Your wallet address becomes visible to this page only after you click &ldquo;Connect wallet&rdquo;. You can disconnect the site in your wallet at any time.</li>
     </ul>
+    </details>
   </section>
 </main>
-<footer class="sm-foot"><a href="https://stakescreener.com/">← StakeScreener</a> · <a href="#disclaimer">Disclaimer</a> · <a href="https://stakescreener.com/info.html#verify">Verify</a> · <a href="https://github.com/stakescreener/stakescreener/releases" target="_blank" rel="noopener">Safe Manager v2.1.1</a></footer>
+<footer class="sm-foot"><a href="https://stakescreener.com/">← StakeScreener</a> · <a href="#disclaimer">Disclaimer</a> · <a href="https://stakescreener.com/info.html#verify">Verify</a> · <a href="https://github.com/stakescreener/stakescreener/releases" target="_blank" rel="noopener">Safe Manager v2.1.2</a></footer>
 <script src="./safe.js?v=20261221b"></script>
 </body>
 </html>
