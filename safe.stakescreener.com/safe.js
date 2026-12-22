@@ -116,6 +116,9 @@
  * 2.1.6 (21 Dec 2026): History also shows deposits (native coin and known tokens; unknown tokens only counted, as they are
  * often spam) and the creation of the Safe; Find by owner shows other owners in checksum form; "Verify this page" checks
  * again twice, 30 s apart, before it warns (the record on GitHub can lag right after an update).
+ * 2.1.7 (22 Dec 2026): Safes older than 1.3.0 (for example 1.1.1): warning above the stake buttons, a gas limit checked by
+ * simulation is suggested to the wallet, and the result is read from the Safe's own event, so a failed action inside a
+ * "successful" transaction is no longer shown as confirmed. Safe 1.3.0 and newer: the wallet's own gas estimate as before.
  */
 (function () {
   'use strict';
@@ -244,6 +247,43 @@
       p64(len) + padded + p64(65) + sigPad;
   }
 
+  // 2.1.7: Safes older than 1.3.0 (for example 1.1.1). There execTransaction does not revert when the action inside fails:
+  // the transaction shows "success", the nonce is used and nothing happened (event ExecutionFailure). A wallet that
+  // estimates gas only for the outer transaction can pick a limit that is too low for the action inside.
+  function verIz(v) {
+    try { var L = parseInt(v.slice(66, 130), 16), h = v.slice(130, 130 + L * 2), t = ''; for (var j = 0; j < h.length; j += 2) t += String.fromCharCode(parseInt(h.substr(j, 2), 16)); return t || '?'; } catch (e) { return '?'; }
+  }
+  function starSafe(ver) { var m = /^(\d+)\.(\d+)/.exec(ver || ''); return !m || Number(m[1]) < 1 || (Number(m[1]) === 1 && Number(m[2]) < 3); }
+  var GAS_MAX = 16777216n;   // the most gas one Ethereum transaction may use (EIP-7825)
+  // Gas limit for an old Safe: start from the estimate, raise it until execTransaction itself returns true with exactly
+  // that limit, then add 25%. Returns null for Safe 1.3.0 and newer (the wallet's own estimate is right there).
+  function gasZaStar(ch, safe, from, ex) {
+    return rpc(ch, [klic(0, safe, S.version)]).then(function (r) {
+      if (napaka(r[0])) throw new Error('could not read the Safe version \u2014 nothing was sent');
+      if (!starSafe(verIz(res(r[0])))) return null;
+      return rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_estimateGas', params: [{ from: from, to: safe, data: ex }] }]).then(function (r2) {
+        var g = BigInt(res(r2[0]) || '0x30d40'); if (g > GAS_MAX) g = GAS_MAX;
+        function poskus() {
+          var k = klic(0, safe, ex, from); k.params[0].gas = '0x' + g.toString(16);
+          return rpc(ch, [k]).then(function (r3) {
+            if (!napaka(r3[0]) && res(r3[0]) && w(res(r3[0]), 0) === 1n) { var m = g * 5n / 4n; return m > GAS_MAX ? GAS_MAX : m; }
+            if (g >= GAS_MAX) throw new Error('no gas limit up to ' + GAS_MAX + ' makes the action inside succeed \u2014 nothing was sent');
+            g = g * 3n / 2n; if (g > GAS_MAX) g = GAS_MAX;
+            return poskus();
+          });
+        }
+        return poskus();
+      });
+    });
+  }
+  function zGas(ch, tx) {   // the transaction, with a checked gas limit if the Safe is older than 1.3.0
+    return gasZaStar(ch, tx.to, tx.from, tx.data).then(function (g) {
+      if (g == null) return tx;
+      log('This Safe is older than 1.3.0: suggested gas limit ' + g.toLocaleString('en-US') + ', checked by simulation. Do not lower it in your wallet.', 'ok');
+      tx.gas = '0x' + g.toString(16); return tx;
+    });
+  }
+
   /* ---------- reading ---------- */
   function preberi() {
     var ch = st.ch, a = st.safe;
@@ -262,8 +302,7 @@
       if (!ow || ow.length < 130 || !th) throw new Error('This contract is not a Safe (no getOwners / getThreshold).');
       var n = Number(w(ow, 1)), owners = [];
       for (var i = 0; i < n; i++) owners.push('0x' + ow.slice(2 + 64 * (2 + i) + 24, 2 + 64 * (3 + i)));
-      var ver = '';
-      try { var v = res(r[4]); var L = parseInt(v.slice(66, 130), 16); var h = v.slice(130, 130 + L * 2); for (var j = 0; j < h.length; j += 2) ver += String.fromCharCode(parseInt(h.substr(j, 2), 16)); } catch (e) { ver = '?'; }
+      var ver = verIz(res(r[4]));
       var d = {
         owners: owners, threshold: Number(w(th, 0)), nonce: Number(w(res(r[3]), 0)), version: ver,
         native: BigInt(res(r[5]) || '0x0'), dan: w(res(r[6]), 0), ddc: w(res(r[7]), 4), shareRate: w(res(r[7]), 2), nSt: Number(w(res(r[8]), 0)),
@@ -358,6 +397,7 @@
     var d = st.d, box = $('sm-stakes'); box.hidden = false; box.textContent = '';
     box.appendChild(el('div', 'sm-lbl', 'HEX stakes \u2014 HEX day ' + d.dan + ' (' + datum(d.dan) + ')'));
     if (!d.stakes.length) { box.appendChild(el('div', 'sm-stat', 'No HEX stakes in this Safe on ' + CH[st.ch].name + '.')); return; }
+    if (starSafe(d.version)) box.appendChild(el('div', 'sm-warn', 'This Safe is version ' + d.version + ', older than 1.3.0. With such a Safe a transaction can show \u201csuccess\u201d although the action inside failed: the stake then stays open. This page suggests a gas limit that it has checked by simulation \u2014 do not lower it in your wallet. Afterwards check in Activity and in this list that the stake has really ended.'));
     var tw = el('div', 'sm-tw'), t = el('table', 'sm-t'), th = el('tr');
     [['Stake'], ['Principal'], ['Served'], ['Value now'], ['If ended now'], ['HDRN to mint'], ['Actions']].forEach(function (x) { th.appendChild(el('th', x[1] || null, x[0])); });
     var thead = el('thead'); thead.appendChild(th); t.appendChild(thead);
@@ -756,14 +796,15 @@
     if (sigs.length < T) return;
     sigs.sort(function (a, b) { var x = BigInt(a.o), y = BigInt(b.o); return x < y ? -1 : x > y ? 1 : 0; });
     var ex = execSig(p, '0x' + sigs.slice(0, T).map(function (x) { return x.s.slice(2); }).join('')), c = CH[p.ch], opis = 'Execute: ' + opisi(p.ch, p.to, p.value, p.data, p.op) + ' \u2014 Safe ' + kratko(p.safe);
-    st.busy = true; log(opis + ': simulating\u2026'); var sh = null;
+    st.busy = true; log(opis + ': simulating\u2026'); var sh = null, acc0 = st.acc, tx = null;
     rpc(p.ch, [klic(0, p.safe, ex, st.acc), hashKlic(1, p)]).then(function (r) {
       sh = res(r[1]) || null; var e = napaka(r[0]); if (e || !(res(r[0]) && w(res(r[0]), 0) === 1n)) throw new Error('simulation failed \u2014 nothing was sent (' + (e || 'execTransaction returned false') + ')');
-      log(opis + ': simulation OK, confirm in your wallet', 'ok'); return verigaZa(p.ch);
-    }).then(function () { return poslji(p.ch, { from: st.acc, to: p.safe, data: ex, value: '0x0' }); })
+      return zGas(p.ch, { from: acc0, to: p.safe, data: ex, value: '0x0' });
+    }).then(function (t) { tx = t; log(opis + ': simulation OK, confirm in your wallet', 'ok'); return verigaZa(p.ch);
+    }).then(function () { return poslji(p.ch, tx); })
       .then(function (hash) {
         log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
-        return cakajSafe(p.ch, p.safe, p.nonce, hash, sh).then(function (ok) { var iz = izidSafe(ok, p.nonce); log(opis + iz[0], iz[1], c.tx + hash); if ((ok === true || ok === 'zamenjana' || ok === 'drug') && st.pend === p) st.pend = null; if (st.ch === p.ch && enako(st.safe, p.safe)) nalozi(); else risiPend(); });
+        return cakajSafe(p.ch, p.safe, p.nonce, hash, sh).then(function (ok) { var iz = izidSafe(ok, p.nonce); log(opis + iz[0], iz[1], c.tx + hash); if ((ok === true || ok === 'zamenjana' || ok === 'drug' || ok === 'notranja') && st.pend === p) st.pend = null; if (st.ch === p.ch && enako(st.safe, p.safe)) nalozi(); else risiPend(); });
       }).catch(function (e) { log(opis + ': ' + (e && (e.message || e.code) || e), 'err'); })
       .then(function () { st.busy = false; });
   }
@@ -1128,7 +1169,7 @@
     if (st.d.threshold !== 1) { zacniPodpis(to, value, data, opis, op); return; }   // 2.0.0: collect signatures
     st.busy = true;
     var ch = st.ch, safe = st.safe, c = CH[ch], ex = execData(to, value, data, st.acc, op);   // 2.0.2: chain and Safe fixed for this action
-    var n0 = st.d.nonce, sh = null;
+    var n0 = st.d.nonce, sh = null, acc0 = st.acc, tx = null;
     log(opis + ': simulating\u2026');
     rpc(ch, [klic(0, safe, ex, st.acc), klic(1, to, data, safe), hashKlic(2, { safe: safe, to: to, value: BigInt(value || 0), data: data || '0x', op: op || 0, nonce: n0 })]).then(function (r) {
       sh = res(r[2]) || null;
@@ -1137,10 +1178,12 @@
         var inner = op ? null : napaka(r[1]);   // a direct call says nothing for a delegatecall batch
         throw new Error('simulation failed \u2014 nothing was sent (' + (inner || napE || 'execTransaction returned false') + ')');
       }
-      log(opis + ': simulation OK, confirm in your wallet', 'ok');
+      return zGas(ch, { from: acc0, to: safe, data: ex, value: '0x0' });
+    }).then(function (t) {
+      tx = t; log(opis + ': simulation OK, confirm in your wallet', 'ok');
       return verigaZa(ch);
     }).then(function () {
-      return poslji(ch, { from: st.acc, to: safe, data: ex, value: '0x0' });
+      return poslji(ch, tx);
     }).then(function (hash) {
       log(opis + ': sent ' + kratko(hash), 'ok', c.tx + hash);
       return cakajSafe(ch, safe, n0, hash, sh).then(function (ok) {
@@ -1178,12 +1221,17 @@
           return rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getLogs', params: [{ address: safe, fromBlock: '0x' + od.toString(16), toBlock: 'latest', topics: [[SEC.okEv, SEC.failEv]] }] }]);
         }).then(function (r) {
           var L = res(r[0]) || [], m = L.filter(function (l) { return String(l.data || '').slice(0, 66).toLowerCase() === String(safeHash).toLowerCase(); })[0];
-          ok(m ? (m.topics[0] === SEC.okEv ? 'zamenjana' : false) : 'drug');
+          ok(m ? (m.topics[0] === SEC.okEv ? 'zamenjana' : 'notranja') : 'drug');
         }, function () { ok(null); });
       }
       function poll() {
         rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getTransactionReceipt', params: [hashTx] }, klic(1, safe, S.nonce)]).then(function (r) {
-          var rc = res(r[0]); if (rc) { ok(rc.status === '0x1'); return; }
+          var rc = res(r[0]);
+          if (rc) {   // 2.1.7: "success" is not enough: an old Safe reports a failed action only with ExecutionFailure
+            if (rc.status !== '0x1') { ok(false); return; }
+            var nap = (rc.logs || []).some(function (l) { return enako(l.address, safe) && l.topics && l.topics[0] === SEC.failEv && (!safeHash || String(l.data || '').slice(0, 66).toLowerCase() === String(safeHash).toLowerCase()); });
+            ok(nap ? 'notranja' : true); return;
+          }
           var cn = res(r[1]); if (cn && safeHash && BigInt(cn) > BigInt(nonce)) { poisci(); return; }
           naprej();
         }, naprej);
@@ -1196,6 +1244,7 @@
     if (ok === 'zamenjana') return [': confirmed (your wallet replaced the transaction, for example sped it up)', 'ok'];
     if (ok === 'drug') return [': nonce ' + nonce + ' was used by another Safe transaction \u2014 this one was NOT executed', 'err'];
     if (ok === null) return [NEPOTRJENO, 'wait'];
+    if (ok === 'notranja') return [': the transaction went through, but the action inside FAILED \u2014 nothing changed except that nonce ' + nonce + ' is used. A gas limit that is too low is a common cause; you can start the action again', 'err'];
     return [': FAILED on chain', 'err'];
   }
 

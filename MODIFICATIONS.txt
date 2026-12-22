@@ -396,4 +396,8 @@ Change log of the additions
             tokens are only counted, as they are often spam) and the creation of the Safe; Find by owner shows other
             owners in checksum form; "Verify this page" checks again twice, 30 s apart, before it warns.
 
+2026-12-22  Safe Manager 2.1.7: for Safes older than 1.3.0 (for example 1.1.1): a warning above the stake buttons, a gas
+            limit checked by simulation is suggested to the wallet, and the result is read from the Safe's own event,
+            so a failed action inside a "successful" transaction is no longer shown as confirmed.
+
 Contact: info@stakescreener.com
