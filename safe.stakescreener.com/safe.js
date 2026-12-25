@@ -119,6 +119,8 @@
  * 2.1.7 (22 Dec 2026): Safes older than 1.3.0 (for example 1.1.1): warning above the stake buttons, a gas limit checked by
  * simulation is suggested to the wallet, and the result is read from the Safe's own event, so a failed action inside a
  * "successful" transaction is no longer shown as confirmed. Safe 1.3.0 and newer: the wallet's own gas estimate as before.
+ * 2.1.8 (25 Dec 2026): the page can be installed as an app (site.webmanifest and icons; CSP manifest-src 'self'). There is no
+ * service worker: nothing is stored for offline use and the app always loads the current page. No change in this file.
  */
 (function () {
   'use strict';

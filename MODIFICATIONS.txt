@@ -400,4 +400,8 @@ Change log of the additions
             limit checked by simulation is suggested to the wallet, and the result is read from the Safe's own event,
             so a failed action inside a "successful" transaction is no longer shown as confirmed.
 
+2026-12-25  Safe Manager 2.1.8: the page can be installed as an app (site.webmanifest, icon-192.png, icon-512.png,
+            maskable-512.png, apple-touch-icon.png); .htaccess manifest-src changes from 'none' to 'self'. There is no
+            service worker: nothing is stored for offline use. No change in how the Safe Manager works.
+
 Contact: info@stakescreener.com
