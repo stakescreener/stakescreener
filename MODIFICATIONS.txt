@@ -409,4 +409,11 @@ Change log of the additions
             file name is a keyed hash that changes every day. info.html: corrected privacy text and a "Clear all saved
             data" button (gp-info.js). index.html: corrected the privacy text in "About This Tool". app.js unchanged.
 
+2026-12-30  Safe Manager 2.1.9: signing requests also work for Safes older than 1.3.0 (1.0.0 - 1.2.0), whose signatures do
+            not include the chain id; the page warns about this. Before the wallet is asked to sign, the page computes the
+            Safe transaction hash itself and compares it with the Safe contract. The security check names the official
+            contracts of Safe 1.0.0 - 1.2.0 and says when modules, guard, handler or contract could not be read (before,
+            an unread module list was shown as "none"); executed requests are marked USED also while another Safe is open; owner
+            addresses wrap on phones (safe.css). index.html: corrected privacy text.
+
 Contact: info@stakescreener.com

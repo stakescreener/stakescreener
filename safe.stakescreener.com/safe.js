@@ -121,6 +121,13 @@
  * "successful" transaction is no longer shown as confirmed. Safe 1.3.0 and newer: the wallet's own gas estimate as before.
  * 2.1.8 (25 Dec 2026): the page can be installed as an app (site.webmanifest and icons; CSP manifest-src 'self'). There is no
  * service worker: nothing is stored for offline use and the app always loads the current page. No change in this file.
+ * 2.1.9 (30 Dec 2026): signing requests also work for Safes older than 1.3.0 (1.0.0 - 1.2.0), whose EIP-712 domain has no
+ * chainId. Before the wallet is asked to sign, the page computes the Safe transaction hash itself and compares it with the
+ * hash from the Safe contract; if they differ, nothing is signed. A warning says that a signature for such an old Safe does
+ * not name the chain. Safe 1.3.0 and newer: the same signature as before. The security check names the official contracts
+ * of Safe 1.0.0 - 1.2.0, reads the modules of Safe 1.0.0 too, and says when a line could not be read (before, an unread
+ * module list was shown as "none"); executed requests are marked USED also while another Safe is open; owner addresses wrap on phones
+ * (safe.css). index.html: corrected privacy text.
  */
 (function () {
   'use strict';
@@ -611,16 +618,29 @@
     o.value = BigInt(o.value); o.sigs = (Array.isArray(o.sigs) ? o.sigs.slice(0, 50) : []).filter(function (x) { return x && jeNaslov(x.o) && /^0x[0-9a-fA-F]{130}$/.test(x.s); });
     return o;
   }
-  function tipski(p) {
-    return { types: { EIP712Domain: [{ name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
+  // 2.1.9: the EIP-712 domain of a Safe older than 1.3.0 has no chainId (brezCh = true)
+  function tipski(p, brezCh) {
+    var polja = [{ name: 'verifyingContract', type: 'address' }], dom = { verifyingContract: checksum(p.safe) };
+    if (!brezCh) { polja.unshift({ name: 'chainId', type: 'uint256' }); dom = { chainId: CH[p.ch].id, verifyingContract: checksum(p.safe) }; }
+    return { types: { EIP712Domain: polja,
       SafeTx: [{ name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'data', type: 'bytes' }, { name: 'operation', type: 'uint8' }, { name: 'safeTxGas', type: 'uint256' }, { name: 'baseGas', type: 'uint256' }, { name: 'gasPrice', type: 'uint256' }, { name: 'gasToken', type: 'address' }, { name: 'refundReceiver', type: 'address' }, { name: 'nonce', type: 'uint256' }] },
-      primaryType: 'SafeTx', domain: { chainId: CH[p.ch].id, verifyingContract: checksum(p.safe) },
+      primaryType: 'SafeTx', domain: dom,
       message: { to: checksum(p.to), value: String(p.value), data: p.data, operation: p.op, safeTxGas: '0', baseGas: '0', gasPrice: '0', gasToken: ZERO, refundReceiver: ZERO, nonce: String(p.nonce) } };
   }
   function hashKlic(id, p) {
     var body = p.data.slice(2), pad = body + '0'.repeat((64 - (body.length % 64)) % 64);
     return klic(id, p.safe, MS.getHash + pa(p.to) + p64(p.value) + p64(320) + p64(p.op) + p64(0) + p64(0) + p64(0) + pa(ZERO) + pa(ZERO) + p64(p.nonce) + p64(body.length / 2) + pad);
   }
+  // 2.1.9: the same hash computed on this page: keccak(0x1901, domain separator, SafeTx struct hash)
+  var TH = { sCh: '47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218', brezCh: '035aff83d86937d35b32e04f0ddc6ff469290eef2f1b692d8a815c89404d4749', safeTx: 'bb8310d486368db6bd6f849402fdd73ad53d316b5a4b2644ad6efe0f941286d8' };
+  function hashTukaj(p, brezCh) {
+    var dom = keccak256(hb(brezCh ? TH.brezCh + pa(p.safe) : TH.sCh + p64(CH[p.ch].id) + pa(p.safe)));
+    var tx = keccak256(hb(TH.safeTx + pa(p.to) + p64(p.value) + keccak256(hb(p.data.slice(2))) + p64(p.op) + p64(0) + p64(0) + p64(0) + pa(ZERO) + pa(ZERO) + p64(p.nonce)));
+    return '0x' + keccak256(hb('1901' + dom + tx));
+  }
+  // which domain this Safe uses: false = with chainId (1.3.0 and newer), true = without (1.0.0 - 1.2.0), null = neither
+  function brezVerige(p, hash) { return enako(hash, hashTukaj(p, false)) ? false : enako(hash, hashTukaj(p, true)) ? true : null; }
+  var STAR_PODPIS = 'This Safe is older than 1.3.0, so its signatures do not name the chain. If a Safe with the same address and owners also exists on another chain (for example on both Ethereum and PulseChain), anyone who has the signatures can execute the same transaction there too, once that Safe reaches the same nonce. Check the Safe on the other chain before you sign.';
   function ecKlic(id, hash, sig) {   // ecrecover(hash, v, r, s) through the precompile
     var s = sig.slice(2); return klic(id, MS.ecrec, hash + p64(parseInt(s.slice(128, 130), 16)) + s.slice(0, 64) + s.slice(64, 128));
   }
@@ -647,7 +667,9 @@
     var hash;
     return rpc(p.ch, [hashKlic(0, p)]).then(function (r) {
       hash = res(r[0]); if (!hash || hash.length !== 66) throw new Error('could not compute the Safe transaction hash');
-      return eth().request({ method: 'eth_signTypedData_v4', params: [st.acc, JSON.stringify(tipski(p))] });
+      var brezCh = brezVerige(p, hash);   // 2.1.9: sign only what this page can recompute
+      if (brezCh === null) throw new Error('the transaction hash from this Safe does not match the one computed on this page (a Safe older than 1.0.0, a modified contract, or a wrong RPC answer) \u2014 nothing was signed');
+      return eth().request({ method: 'eth_signTypedData_v4', params: [st.acc, JSON.stringify(tipski(p, brezCh))] });
     }).then(function (sig) {
       sig = String(sig || ''); if (!/^0x[0-9a-fA-F]{130}$/.test(sig)) throw new Error('the wallet returned no valid signature');
       var v = parseInt(sig.slice(130), 16); if (v < 27) sig = sig.slice(0, 130) + (v + 27).toString(16);
@@ -696,6 +718,7 @@
     box.appendChild(el('div', 'sm-lbl', 'Signing request \u2014 Safe transactions that need several signatures'));
     if (!p) {
       box.appendChild(el('div', 'sm-stat', 'Got a signing request from another owner? Paste it here (or open the link they sent).'));
+      if (dOk() && st.d.threshold > 1 && starSafe(st.d.version)) box.appendChild(el('div', 'sm-warn', STAR_PODPIS));   // 2.1.9: before the first signature
       var r0 = el('div', 'sm-row'), ta = el('input', 'sm-in'); ta.placeholder = 'SMTX1.\u2026'; ta.spellcheck = false;
       r0.appendChild(ta); r0.appendChild(gumb('Open', 'sm-btn-p', function () { odpriZahtevo(ta.value); })); box.appendChild(r0); seznamZahtev(box, null); return;
     }
@@ -758,6 +781,9 @@
           izhod.appendChild(el('div', 'sm-stat', 'Nothing to sign or execute here. Check the History card below to see what was executed with nonce ' + nn + '.'));
           drugaZahteva(); seznamZahtev(izhod, p); return;
         }
+        var bv = brezVerige(p, hash);   // 2.1.9
+        if (bv === true) lst.appendChild(el('div', 'sm-warn', STAR_PODPIS));
+        if (bv === null) lst.appendChild(el('div', 'sm-warn', 'The transaction hash from this Safe does not match the one computed on this page, so it cannot be signed here.'));
         lst.appendChild(el('div', 'sm-k', 'Signatures: ' + n + ' of ' + T + (n >= T ? ' \u2014 enough to execute' : ' needed')));   // 2.0.10
         // 2.0.8: say why a signature does not count
         if (neujem.length) lst.appendChild(el('div', 'sm-warn', '\u26a0 ' + neujem.length + (neujem.length === 1 ? ' signature in this request does' : ' signatures in this request do') + ' not match its content (' + neujem.map(kratko).join(', ') + '). The request was changed after it was signed, or the signature is damaged. Ask the owner to send the request again; do not rely on what is shown here.'));
@@ -882,10 +908,12 @@
   /* ---------- 1.8.0: security check + transaction history (read-only) ---------- */
   var SEC = {
     singletons: ['0xd9db270c1b5e3bd161e8c8503c55ceabee709552', '0x3e5c63644e683549055b9be8653de26e0b4cd36e'],
+    // 2.1.9: official singletons of older versions (safe-deployments; same address and code on every chain here)
+    stari: { '0xb6029ea3b2c51d09a50b53ca8012feeb05bda35a': '1.0.0', '0x34cfac646f301356faa8b21e94227e3583fe3f5f': '1.1.1', '0x6851d6fdfafd08c0295c392436245e5bc78b0185': '1.2.0' },
     fallback: '0xf48f2b2d2a534e402487b3ee7c18c33aec0fe5e4',
     slotFallback: '0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5',
     slotGuard: '0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8',
-    modules: '0xcc2f8452', okEv: '0x442e715f626346e8c54381002da614f62bee8d27386535b2521ec8540898556e',
+    modules: '0xcc2f8452', modules100: '0xb2494df3', okEv: '0x442e715f626346e8c54381002da614f62bee8d27386535b2521ec8540898556e',
     failEv: '0x23428b18acfb3ea64b08dc0c1d296ea9c09702c09083ca5272e64d115b687d23'
   };
   function naslovIz(word) { return '0x' + String(word || '').slice(-40).toLowerCase(); }
@@ -896,16 +924,26 @@
     rpc(ch, [{ jsonrpc: '2.0', id: 0, method: 'eth_getStorageAt', params: [a, '0x0', 'latest'] },
       { jsonrpc: '2.0', id: 1, method: 'eth_getStorageAt', params: [a, SEC.slotFallback, 'latest'] },
       { jsonrpc: '2.0', id: 2, method: 'eth_getStorageAt', params: [a, SEC.slotGuard, 'latest'] },
-      klic(3, a, SEC.modules + pa(SENTINEL) + p64(20))]).then(function (r) {
+      klic(3, a, SEC.modules + pa(SENTINEL) + p64(20)), klic(4, a, SEC.modules100)]).then(function (r) {
       if (st.safe !== a || st.ch !== ch) return;
       lst.textContent = '';
-      var sing = naslovIz(res(r[0])), fb = naslovIz(res(r[1])), gd = naslovIz(res(r[2])), mr = res(r[3]), mods = [];
-      if (mr && mr.length >= 194) { var off = Number(w(mr, 0)) / 32, n = Number(w(mr, off)); for (var i = 0; i < n && i < 20; i++) mods.push(naslovIz(mr.slice(2 + 64 * (off + 1 + i), 2 + 64 * (off + 2 + i)))); }
+      var sing = naslovIz(res(r[0])), fb = naslovIz(res(r[1])), gd = naslovIz(res(r[2])), mods = null;
+      // 2.1.9: null = could not be read (never shown as "none"). Safe 1.0.0 has no getModulesPaginated, only getModules().
+      function seznam(x, naj) {
+        if (!x || x.length < naj) return null;
+        var off = Number(w(x, 0)) / 32, n = Number(w(x, off)), l = [];
+        if (!Number.isInteger(off) || off < 1 || x.length < 2 + 64 * (off + 1 + n)) return null;
+        for (var i = 0; i < n && i < 20; i++) l.push(naslovIz(x.slice(2 + 64 * (off + 1 + i), 2 + 64 * (off + 2 + i))));
+        return l;
+      }
+      mods = seznam(res(r[3]), 194) || seznam(res(r[4]), 130);
+      function prebran(x) { return /^0x[0-9a-fA-F]{64}$/.test(res(x) || ''); }
+      function niPrebrano(kaj) { return ['warn', kaj + ': could not be read. Press Load to try again before you rely on this check.']; }
       var vrst = [];
-      vrst.push(SEC.singletons.indexOf(sing) >= 0 ? ['ok', 'Contract: official Safe ' + st.d.version + (sing === SEC.singletons[1] ? ' (L2)' : '') + ' singleton'] : ['warn', 'Contract: NOT the official Safe 1.3.0 singleton (' + sing + '). Be careful: the Safe may behave differently.']);
-      vrst.push(fb === SEC.fallback ? ['ok', 'Fallback handler: official CompatibilityFallbackHandler'] : enako(fb, ZERO) ? ['ok', 'Fallback handler: none'] : ['warn', 'Fallback handler: not the official one (' + fb + '). It answers calls the Safe itself does not know.']);
-      vrst.push(!mods.length ? ['ok', 'Modules: none \u2014 only the owners can move funds'] : ['warn', 'Modules: ' + mods.join(', ') + ' \u2014 a module can move funds WITHOUT the owners\u2019 signatures. Remove it unless you know exactly what it is.']);
-      vrst.push(enako(gd, ZERO) ? ['ok', 'Guard: none'] : ['warn', 'Guard: ' + gd + ' \u2014 a guard checks (and can block) every transaction of this Safe.']);
+      vrst.push(!prebran(r[0]) ? niPrebrano('Contract') : SEC.singletons.indexOf(sing) >= 0 ? ['ok', 'Contract: official Safe ' + st.d.version + (sing === SEC.singletons[1] ? ' (L2)' : '') + ' singleton'] : SEC.stari[sing] ? ['ok', 'Contract: official Safe ' + SEC.stari[sing] + ' singleton (an older version)'] : ['warn', 'Contract: NOT the official Safe 1.3.0 singleton (' + sing + '). Be careful: the Safe may behave differently.']);
+      vrst.push(!prebran(r[1]) ? niPrebrano('Fallback handler') : fb === SEC.fallback ? ['ok', 'Fallback handler: official CompatibilityFallbackHandler'] : enako(fb, ZERO) ? ['ok', 'Fallback handler: none'] : ['warn', 'Fallback handler: not the official one (' + fb + '). It answers calls the Safe itself does not know.']);
+      vrst.push(!mods ? ['warn', 'Modules: could not be read \u2014 a module can move funds WITHOUT the owners\u2019 signatures, so do not assume there is none. Press Load to try again.'] : !mods.length ? ['ok', 'Modules: none \u2014 only the owners can move funds'] : ['warn', 'Modules: ' + mods.join(', ') + ' \u2014 a module can move funds WITHOUT the owners\u2019 signatures. Remove it unless you know exactly what it is.']);
+      vrst.push(!prebran(r[2]) ? niPrebrano('Guard') : enako(gd, ZERO) ? ['ok', 'Guard: none'] : ['warn', 'Guard: ' + gd + ' \u2014 a guard checks (and can block) every transaction of this Safe.']);
       vrst.push(st.d.threshold === 1 && st.d.owners.length > 1 ? ['warn', 'Signatures: 1 of ' + st.d.owners.length + ' \u2014 each owner alone can move everything. Make sure you know and control all of them.'] : ['ok', 'Signatures: ' + st.d.threshold + ' of ' + st.d.owners.length]);
       vrst.forEach(function (v) { lst.appendChild(el('div', v[0] === 'ok' ? 'sm-chk ok' : 'sm-chk warn', (v[0] === 'ok' ? '\u2713 ' : '\u26a0 ') + v[1])); });
     }, function (e) { lst.textContent = 'Could not read: ' + (e.message || e); });
@@ -1127,7 +1165,9 @@
     ['sm-info', 'sm-sec', 'sm-hist', 'sm-deposit', 'sm-stakes', 'sm-start', 'sm-safetok', 'sm-send', 'sm-owners'].forEach(function (id) { $(id).hidden = true; });
     var zap = st.zap = (st.zap || 0) + 1;   // 16 Dec 2026: ignore results of an older, overlapping load
     var ch0 = st.ch; st.d = null; st.pendErr = null; if (st.pend) risiPend();   // 2.0.2: no stale data while loading
-    preberi().then(function (d) { if (zap !== st.zap) return; d.ch = ch0; d.safe = a; st.d = d; stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; st.pendErr = e.message || String(e); stat(e.message || String(e), true); if (st.pend) risiPend(); });
+    preberi().then(function (d) { if (zap !== st.zap) return; d.ch = ch0; d.safe = a; st.d = d;
+      var kz = (ch0 + '|' + a).toLowerCase(); st.znani[kz] = Math.max(st.znani[kz] || 0, d.nonce);   // 2.1.9: the last known nonce also when no request is open
+      stat(KOT_DATOTEKA ? NAVODILO_DAT : '', KOT_DATOTEKA); risi(); }, function (e) { if (zap !== st.zap) return; st.d = null; st.pendErr = e.message || String(e); stat(e.message || String(e), true); if (st.pend) risiPend(); });
   }
 
   /* ---------- wallet ---------- */

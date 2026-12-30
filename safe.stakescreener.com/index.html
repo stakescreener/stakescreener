@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#06050a">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="./safe.css?v=20261221c">
+<link rel="stylesheet" href="./safe.css?v=20261230a">
 </head>
 <body>
 <header class="sm-hdr">
@@ -101,9 +101,11 @@
     </ul>
     <div class="sm-lbl sm-lbl-gap">Privacy</div>
     <ul>
-      <li>No accounts, no cookies, no analytics, and nothing is stored in your browser. The Safe address stays in the page address (after #), which is never sent to our server.</li>
+      <li>No accounts, no cookies, no tracking scripts, and this website stores nothing in your browser. Only the local package keeps the address of your own RPC there, if you set one. The Safe address stays in the page address (after #), which is never sent to our server.</li>
+      <li>Like any web server, ours keeps technical access logs (IP address, time, requested file, browser type) for security and troubleshooting, normally for about one day. Our hosting provider, based in Slovenia (EU), also creates simple visit statistics from them. We do not use them to build profiles. Safe and wallet addresses are not written to these logs. Legal basis, your rights and contact: <a href="https://stakescreener.com/info.html#privacy">Privacy on stakescreener.com</a>.</li>
       <li>To read the Safe, your browser contacts public RPC nodes directly (PublicNode, PulseChain, dRPC). They see your IP address and the addresses you look up, under their own privacy policies. For the PulseChain testnet (943) it uses rpc.v4.testnet.pulsechain.com.</li>
       <li>&ldquo;Find Safes by owner&rdquo; sends the owner address, only when you click Find, to the PulseChain block explorer API (FusionScan, or scan.pulsechain.com as a fallback) and to the Safe Transaction Service (api.safe.global) for Ethereum.</li>
+      <li>&ldquo;Show the history&rdquo; sends the Safe address, only when you click it, to the PulseChain block explorer API (FusionScan, or scan.pulsechain.com as a fallback) for a Safe on PulseChain, or to the Safe Transaction Service (api.safe.global) for a Safe on Ethereum. On the testnet it uses only the RPC node.</li>
       <li>For a Safe on Ethereum, the page reads its SAFE token allocation file from Safe (safe-claiming-app-data.safe.global). That request contains the Safe address.</li>
       <li>&ldquo;Verify this page&rdquo;, only when you click it, downloads the public record of this site&rsquo;s files from GitHub (api.github.com, raw.githubusercontent.com) and the page&rsquo;s own files again from this server.</li>
       <li>Your wallet address becomes visible to this page only after you click &ldquo;Connect wallet&rdquo;. You can disconnect the site in your wallet at any time.</li>
@@ -111,7 +113,7 @@
     </details>
   </section>
 </main>
-<footer class="sm-foot"><a href="https://stakescreener.com/">← StakeScreener</a> · <a href="https://github.com/stakescreener/stakescreener/releases" target="_blank" rel="noopener">Safe Manager v2.1.8</a></footer>
-<script src="./safe.js?v=20261225a"></script>
+<footer class="sm-foot"><a href="https://stakescreener.com/">← StakeScreener</a> · <a href="https://github.com/stakescreener/stakescreener/releases" target="_blank" rel="noopener">Safe Manager v2.1.9</a></footer>
+<script src="./safe.js?v=20261230a"></script>
 </body>
 </html>
