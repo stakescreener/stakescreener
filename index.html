@@ -216,7 +216,7 @@
       <div id="hist-bar-inline" class="hist-bar" style="display:none;margin:0 0 14px;"><div class="hist-lbl">Summary</div><div class="hist-stat"><span class="hist-stat-l">Completed</span><span class="hist-stat-v" id="h-count2">—</span></div><div class="hist-stat"><span class="hist-stat-l">Principal Cycled</span><span class="hist-stat-v h-g" id="h-princ2">—</span></div><div class="hist-stat"><span class="hist-stat-l">T-Shares Cycled</span><span class="hist-stat-v h-ts" id="h-ts2">—</span></div><div class="hist-stat"><span class="hist-stat-l">Yield Received</span><span class="hist-stat-v h-y" id="h-yield2">—</span></div><div class="hist-stat"><span class="hist-stat-l">Total Exit Value</span><span class="hist-stat-v" style="color:#00d4aa;" id="h-exit2">—</span></div></div>
       <div class="slist" id="ended-list"></div>
     </div>
-    <div class="note">Read-only · only the addresses you analyze are saved on this device (click Clear to wipe) · Dual-chain: native HEX stakes on PulseChain (pHEX) and Ethereum (eHEX) · Each stake valued at its own chain's live price · Historical prices via HEXDailyStats tables with CoinGecko range fallback for gaps · Live price via DexScreener (PulseX + Uniswap) with CoinGecko fallback · T-Share price from globalInfo() shareRate per chain</div>
+    <div class="note">Read-only · what you enter is saved on this device only (<a href="/info.html#privacy" style="color:#3fe0f5">Privacy: see and clear it</a>) · Dual-chain: native HEX stakes on PulseChain (pHEX) and Ethereum (eHEX) · Each stake valued at its own chain's live price · Historical prices via HEXDailyStats tables with CoinGecko range fallback for gaps · Live price via DexScreener (PulseX + Uniswap) with CoinGecko fallback · T-Share price from globalInfo() shareRate per chain</div>
   </div>
   <!-- HTT Analyzer is now INLINE inside #dash (above stake-tabs) — see #htt-inline-slot. No separate view. -->
   <!-- Share Snapshot feature removed in v52 (button + modal). Inert JS functions left in place intentionally. -->
@@ -241,9 +241,9 @@
       </div>
       <div class="about-sec">
         <div class="about-sec-title">Security &amp; Privacy</div>
-        <p>This tool is <strong style="color:#00FF66;">strictly read-only</strong>. No cookies, no backend, no analytics, no tracking. The only network calls are blockchain RPC reads and public price API fetches.</p>
-        <p>All data lives in browser memory for the duration of your session and is gone when you close the tab. A temporary sessionStorage cache speeds up re-scans within the same tab but is automatically erased when the tab closes. Wallet addresses are never transmitted to any server.</p>
-        <p><strong style="color:var(--tx);">Recent-address history:</strong> the last 20 addresses you analyze are saved to localStorage on <em>this device only</em>, so you can jump back to a wallet you've looked at before. Click the address input to open a dropdown showing your saved wallets; click one to add it, click × on a row to drop just that one, or click <strong>Clear addresses</strong> at the bottom to wipe the whole list. The list is never sent anywhere. On a shared or public computer, click Clear when you're done.</p>
+        <p>This tool is <strong style="color:#00FF66;">strictly read-only</strong>. No cookies and no tracking scripts. Your browser reads public blockchain nodes, explorers and price services; Ethereum stake history is requested through our server, which forwards the query to Blockscout.</p>
+        <p>Your wallet list, labels, custom tokens and validators stay in this browser until you remove them. A temporary sessionStorage cache speeds up re-scans and is erased when the tab closes. The services that are asked for data see the addresses you look up. Details and a button that clears everything: <a href="/info.html#privacy" style="color:#3fe0f5">Privacy</a>.</p>
+        <p><strong style="color:var(--tx);">Recent-address history:</strong> the last 20 addresses you analyze are saved to localStorage on <em>this device only</em>, so you can jump back to a wallet you've looked at before. Click the address input to open a dropdown showing your saved wallets; click one to add it, click × on a row to drop just that one, or click <strong>Clear addresses</strong> at the bottom to wipe the whole list. The list itself is never sent anywhere. On a shared or public computer, use <a href="/info.html#privacy" style="color:#3fe0f5">Clear all saved data</a> when you're done.</p>
         <p>No wallet connection required. No private keys. No signatures. Just paste a public address.</p>
       </div>
       <div class="about-sec">
@@ -326,9 +326,9 @@
 <script src="./gp-transfer.js?v=20261123b"></script>
 <script src="./vendor/chart.umd.min.js"></script>
 <script src="./gp-source.js?v=20261124a"></script>
-<script src="./gp-ethsrc.js?v=20261217a"></script>
+<script src="./gp-ethsrc.js?v=20261230a"></script>
 <script src="./app.js?v=3f1d9d53a7"></script>
-  <script src="./wallets.js?v=20261210b"></script>
+  <script src="./wallets.js?v=20261230a"></script>
   <script src="./gp-chain.js?v=20261123b"></script>
   <script src="./gp-total.js?v=20261123b"></script>
   <script src="./gp-support.js?v=20261123b"></script>

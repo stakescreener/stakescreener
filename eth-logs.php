@@ -7,6 +7,9 @@
  * This proxy only answers module=logs&action=getLogs for the HEX and HSIM contracts, adds the site's
  * API key (stored outside the web root, never sent to the browser), caches answers for 10 minutes
  * and limits requests per visitor. app.js is unchanged.
+ *
+ * 30 Dec 2026: queries that name a wallet (topic1-topic3) are accepted only as POST, so wallet addresses do not
+ * appear in the web server's access log. GET stays for queries without a wallet (monitoring).
  */
 declare(strict_types=1);
 
@@ -48,12 +51,14 @@ function count_use(string $dir, string $field): void {
     fclose($fh);
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') fail(405, 'Only GET');
+$method = $_SERVER['REQUEST_METHOD'] ?? '';
+if ($method !== 'GET' && $method !== 'POST') fail(405, 'Only GET or POST');
 
 $private = dirname(__DIR__) . '/stakescreener-zasebno';
 
 // ---------- validate the query: only what app.js sends ----------
-$q = $_GET;
+$q = $method === 'POST' ? $_POST : $_GET;
+if ($method === 'GET' && (isset($q['topic1']) || isset($q['topic2']) || isset($q['topic3']))) fail(405, 'Use POST for wallet queries');
 if (($q['module'] ?? '') !== 'logs' || ($q['action'] ?? '') !== 'getLogs') fail(400, 'Only module=logs&action=getLogs');
 $address = strtolower((string)($q['address'] ?? ''));
 if (!in_array($address, ALLOWED_CONTRACTS, true)) fail(400, 'Contract not allowed');
@@ -84,9 +89,10 @@ $params['offset'] = $offset;
 $query = http_build_query($params);
 
 // ---------- per-visitor limit (only counts calls that are not served from cache) ----------
-function rate_ok(string $dir): bool {
+// The file name is a keyed hash that changes every day, so the IP address cannot be read back from it.
+function rate_ok(string $dir, string $secret): bool {
     $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
-    $f = $dir . '/omejitev/' . hash('sha256', 'ss|' . $ip);
+    $f = $dir . '/omejitev/' . hash_hmac('sha256', $ip, $secret . gmdate('Y-m-d'));
     $now = time();
     $s = ['t' => $now, 'n' => 0];
     $fh = @fopen($f, 'c+');
@@ -109,11 +115,10 @@ if (is_file($cacheFile) && (time() - filemtime($cacheFile)) < CACHE_TTL) {
     readfile($cacheFile);
     exit;
 }
-if (!rate_ok($private)) fail(429, 'Too many requests, try again in a minute');
-
 $key = @file_get_contents($private . '/blockscout.key');
 $key = $key === false ? '' : trim($key);
 if ($key === '') fail(503, 'Proxy not configured');
+if (!rate_ok($private, $key)) fail(429, 'Too many requests, try again in a minute');
 
 // ---------- upstream ----------
 // The Free plan allows 5 requests/second; app.js fires several queries at once and gives up on one after 15 s.
@@ -159,7 +164,7 @@ $okToCache = $j['status'] === '1' || in_array($j['message'] ?? '', ['No records 
 if ($okToCache) {
     @file_put_contents($cacheFile . '.tmp', $body, LOCK_EX);
     @rename($cacheFile . '.tmp', $cacheFile);
-    if (mt_rand(1, 50) === 1) {           // occasional cleanup of old cache files
+    if (mt_rand(1, 10) === 1) {           // regular cleanup of old cache files
         foreach (glob($private . '/cache/*.json') ?: [] as $f) if (time() - @filemtime($f) > 86400) @unlink($f);
         foreach (glob($private . '/omejitev/*') ?: [] as $f) if (time() - @filemtime($f) > 3600) @unlink($f);
     }

@@ -404,4 +404,9 @@ Change log of the additions
             maskable-512.png, apple-touch-icon.png); .htaccess manifest-src changes from 'none' to 'self'. There is no
             service worker: nothing is stored for offline use. No change in how the Safe Manager works.
 
+2026-12-30  Privacy: Ethereum stake queries (gp-ethsrc.js, eth-logs.php) and opening a saved code (wallets.js, code.php) are
+            sent as POST, so wallet addresses and codes do not appear in the web server's access log. The rate limit
+            file name is a keyed hash that changes every day. info.html: corrected privacy text and a "Clear all saved
+            data" button (gp-info.js). index.html: corrected the privacy text in "About This Tool". app.js unchanged.
+
 Contact: info@stakescreener.com

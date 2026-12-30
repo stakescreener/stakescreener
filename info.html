@@ -30,11 +30,18 @@
   <section id="privacy" class="ii-card">
     <h1>Privacy</h1>
     <h2>In your browser</h2>
-    <p>The wallet addresses, labels, custom tokens, validator numbers and validator count you enter are stored <b>only in your browser</b> (localStorage). “Clear” removes them. No accounts, no tracking cookies, no analytics.</p>
-    <h2>“Save as code”</h2>
-    <p>Only if you press <b>Save as code</b>, the listed addresses, their labels, the validator count and any validator numbers you added are stored on our server under a random code, so you can open the same set on another device. Nothing else is stored with it (no IP address, no e-mail). A code is deleted automatically <b>180 days</b> after it was last saved. Anyone who knows a code can open that set — treat it like a link you share.</p>
+    <p>Wallet addresses, labels, custom tokens and validator entries are stored <b>only in your browser</b> (localStorage), unless you press &ldquo;Save as code&rdquo;. No accounts, no cookies, no tracking scripts.</p>
+    <div class="ii-ver"><button type="button" id="ii-pocisti">Clear all saved data</button></div>
+    <div id="ii-pocisti-izid" class="ii-izid" aria-live="polite"></div>
+    <h2>&ldquo;Save as code&rdquo;</h2>
+    <p>Only if you press <b>Save as code</b>, the listed addresses, their labels, the validator count and any validators you added are stored on our server under a random code, so you can open the same set on another device. No IP address or e-mail is stored with it. A code is deleted after <b>180 days without use</b>; opening or saving it again starts the 180 days anew. Anyone who knows a code can open that set &mdash; treat it like a link you share. Clearing the data in your browser does not delete a code.</p>
+    <h2>Our server</h2>
+    <p>Like any web server, ours keeps technical access logs (IP address, time, requested file, browser type) for security and troubleshooting, normally for about one day. Our hosting provider, based in Slovenia (EU), also creates simple visit statistics from them. We do not use them to build profiles. Wallet addresses and codes are not written to these logs.</p>
+    <p>Ethereum stake history is requested <b>through our server</b>, which forwards the query, including the wallet address, to Blockscout without your IP address. Answers are cached for a short time, normally up to a day. To limit abuse, a keyed hash of your IP address is kept for a short time, normally a few hours.</p>
     <h2>Third-party services</h2>
-    <p>To show balances and prices, your browser contacts public services directly: blockchain explorers and RPC nodes (FusionScan, PulseChain, PublicNode, Liberty Swap RPC and Ethereum RPC providers), CoinGecko, DexScreener, CoinPaprika and the PulseX subgraph. They see your IP address and the addresses you look up, under their own privacy policies. Wallet addresses and transactions are public on the blockchain by nature.</p>
+    <p>For everything else, your browser contacts public services directly: blockchain explorers and RPC nodes (FusionScan, PulseChain, Blockscout, PublicNode, Liberty Swap RPC and Ethereum RPC providers), CoinGecko, DexScreener, CoinPaprika, DefiLlama and the PulseX subgraph. They see your IP address, and the explorers and nodes also see the addresses you look up, under their own privacy policies. &ldquo;Verify now&rdquo; downloads the public record from GitHub. Wallet addresses and transactions are public on the blockchain by nature.</p>
+    <h2>Legal basis and your rights</h2>
+    <p>Logs, visit statistics and abuse protection are based on our legitimate interest in running the site securely (Article 6(1)(f) GDPR); a saved code is stored to provide the function you asked for. You can ask for access to your data or its deletion, or object to its processing, at the address below. We may be unable to tell which log entries are yours. You can also complain to a data protection authority, in Slovenia the <a href="https://www.ip-rs.si/en/" target="_blank" rel="noopener">Information Commissioner</a>.</p>
     <h2>Contact</h2>
     <p>Questions about privacy or a request to delete a saved code: <a href="mailto:info@stakescreener.com">info@stakescreener.com</a>.</p>
   </section>
@@ -67,6 +74,6 @@
 
   <p class="ii-foot">StakeScreener — Wallets, 8 protocol screeners, <a href="https://safe.stakescreener.com/" target="_blank" rel="noopener">Safe Manager</a>, site verification.<br>Stakes view based on HEX Stake Analyzer (GPL-3.0) · Changes: <a href="/MODIFICATIONS.txt">MODIFICATIONS.txt</a></p>
 </main>
-<script src="/gp-info.js?v=20261127a"></script>
+<script src="/gp-info.js?v=20261230a"></script>
 </body>
 </html>

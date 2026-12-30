@@ -11,7 +11,9 @@
  * are deleted after EXPIRY_DAYS.
  *
  *   POST {"addrs":[…],"names":{"0x…":"S/1 Hex Stakes"},"val":3,"vids":["5099","0x…"]}  ->  {"code":"ABCD234XYZ"}
- *   GET  ?c=ABCD234XYZ    ->  {"addrs":[…],"names":{…}}
+ *   POST {"code":"ABCD234XYZ"}  ->  {"addrs":[…],"names":{…}}
+ *
+ * 30 Dec 2026: a code is opened with POST, so it does not appear in the web server's access log.
  *
  * Names are free text chosen by the user, so they are length-capped and
  * stripped of control characters before being written.
@@ -56,12 +58,29 @@ function valid_code(string $c): bool {
     return (bool) preg_match('/^[' . ALPHABET . ']{' . CODE_LEN . '}$/', $c);
 }
 
+function open_code(string $dir, mixed $c): never {
+    $code = is_string($c) ? strtoupper(trim($c)) : '';
+    if (!valid_code($code)) bail(400, 'bad code');
+
+    $path = $dir . '/' . $code . '.json';
+    if (!is_file($path)) bail(404, 'unknown code');
+    if (@filemtime($path) < time() - EXPIRY_DAYS * 86400) { @unlink($path); bail(404, 'expired'); }
+
+    $d = json_decode((string) @file_get_contents($path), true);
+    if (!is_array($d) || !isset($d['addrs'])) bail(500, 'unreadable');
+
+    @touch($path);   // used = kept alive
+    echo json_encode(['addrs' => $d['addrs'], 'names' => $d['names'] ?? new stdClass(), 'val' => $d['val'] ?? 0, 'vids' => $d['vids'] ?? []]);
+    exit;
+}
+
 $dir = store_dir();
 sweep($dir);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $raw = file_get_contents('php://input', false, null, 0, 16384);   // 22 Nov: also validator public keys
     $in  = json_decode((string) $raw, true);
+    if (is_array($in) && isset($in['code'])) open_code($dir, $in['code']);
     if (!is_array($in) || !isset($in['addrs']) || !is_array($in['addrs'])) bail(400, 'bad request');
 
     $addrs = [];
@@ -132,15 +151,4 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     bail(500, 'could not allocate a code');
 }
 
-$code = strtoupper(trim((string) ($_GET['c'] ?? '')));
-if (!valid_code($code)) bail(400, 'bad code');
-
-$path = $dir . '/' . $code . '.json';
-if (!is_file($path)) bail(404, 'unknown code');
-if (@filemtime($path) < time() - EXPIRY_DAYS * 86400) { @unlink($path); bail(404, 'expired'); }
-
-$d = json_decode((string) @file_get_contents($path), true);
-if (!is_array($d) || !isset($d['addrs'])) bail(500, 'unreadable');
-
-@touch($path);   // used = kept alive
-echo json_encode(['addrs' => $d['addrs'], 'names' => $d['names'] ?? new stdClass(), 'val' => $d['val'] ?? 0, 'vids' => $d['vids'] ?? []]);
+bail(405, 'Only POST');

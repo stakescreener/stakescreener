@@ -1992,8 +1992,8 @@
     row.appendChild(copy);
     slot.appendChild(row);
     slot.appendChild(el('div', 'wbal-code-note',
-      'Enter this code on any other browser, or open the link. Stored on this site for 180 days, ' +
-      'addresses, names and validator numbers only \u2014 no IP address and nothing else is recorded. Anyone holding the code can see the list.'));
+      'Enter this code on any other browser, or open the link. The addresses, names and validators are stored on our server ' +
+      'and deleted after 180 days without use. Anyone holding the code can see the list.'));
   }
 
   function saveCode() {
@@ -2029,7 +2029,11 @@
   function fetchCode(code, andAnalyze) {
     var slot = document.getElementById('wbal-code');
     if (slot) slot.textContent = 'loading\u2026';
-    return fetch('./code.php?c=' + encodeURIComponent(code))
+    return fetch('./code.php', {   // POST: the code stays out of the server's access log
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code })
+    })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (j && Array.isArray(j.addrs) && j.addrs.length) {

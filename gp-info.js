@@ -67,3 +67,24 @@
     }).then(function () { gumb.disabled = false; });
   });
 })();
+
+/* Clear all saved data — wipes localStorage and sessionStorage of this site; second click confirms (30 Dec 2026) */
+(function () {
+  var g = document.getElementById('ii-pocisti'), iz = document.getElementById('ii-pocisti-izid'), t = null;
+  if (!g || !iz) return;
+  var NAPIS = g.textContent;
+  function nazaj() { t = null; g.textContent = NAPIS; }
+  g.addEventListener('click', function () {
+    if (!t) {
+      g.textContent = 'Click again to clear everything';
+      iz.textContent = 'This removes all wallets, labels, tokens and validators saved in this browser. It cannot be undone.';
+      t = setTimeout(function () { nazaj(); iz.textContent = ''; }, 8000);
+      return;
+    }
+    clearTimeout(t); nazaj();
+    try {
+      localStorage.clear(); sessionStorage.clear();
+      iz.textContent = 'Done. Nothing from StakeScreener is saved in this browser any more. Close or reload other open StakeScreener tabs.';
+    } catch (e) { iz.textContent = 'Could not clear: ' + (e && e.message || e); }
+  });
+})();
